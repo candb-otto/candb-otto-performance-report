@@ -289,6 +289,19 @@ const Upload = (() => {
       const lack = (MASTER_NEEDS[sh.name] || []).filter(c => !sh.header.includes(c));
       if (lack.length) err(`${sh.name} is missing column${lack.length > 1 ? 's' : ''} ${lack.map(c => `"${c}"`).join(', ')}. The reports read ${lack.length > 1 ? 'these columns' : 'this column'} by name, so rename the heading in the file to match.`);
     }
+    const emp = res.sheets.find(x => x.name === 'Dim_Employees');
+    if (emp) {
+      const wi = emp.header.findIndex(h => squash(h).toUpperCase() === 'WORKER TYPE');
+      if (wi < 0) info('Dim_Employees has no "Worker Type" column, so every worker type comes from the ERP Designation rules.');
+      else {
+        // Same tidying as the report engine: TAILOR / Tailors -> Tailor, IRONERS -> Ironer, others as typed.
+        const names = { TAILOR: 'Tailor', TAILORS: 'Tailor', IRONER: 'Ironer', IRONERS: 'Ironer', 'BUTTON MARKING': 'Button Marking', OTHER: 'Other', OTHERS: 'Other' };
+        const cnt = {};
+        let blank = 0;
+        for (const r of emp.data) { const t = squash(r[wi]); if (!t) { blank++; continue; } const k = names[t.toUpperCase()] || t; cnt[k] = (cnt[k] || 0) + 1; }
+        info(`Worker Type: ${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(' · ') || 'none filled'}${blank ? ` · blank ${blank} (these use the ERP Designation rules)` : ''}. Only "Tailor" counts in the Supervisor KPI.`);
+      }
+    }
     await compareStored(res, warn);
     res.rowsTotal = res.sheets.reduce((a, x) => a + x.rows, 0);
     res.covers = `${res.sheets.length} list${res.sheets.length > 1 ? 's' : ''}`;

@@ -184,9 +184,9 @@ function renderCalcPage(el, ctx) {
       {
         id: 'wtype', title: 'Worker type',
         what: 'Tailor, Ironer, Button Marking or Other, used by the Worker type filter and the KPI scorecard.',
-        formula: 'Designation contains "BUTTON MARKING" → Button Marking\n                    "IRON"           → Ironer\n                    "TAILOR"         → Tailor\n                    "KAJA OPERATOR"  → Tailor\n                    "BUTTON OPERATOR"→ Tailor\notherwise → Other',
-        src: ['Employees tab: Designation (from the piece-rate and direct files)'],
-        rules: ['Rules are checked top to bottom; the first match wins.'],
+        formula: '1. Dim_Employees "Worker Type", when it is filled in\n\n2. Otherwise, from the ERP Designation:\nDesignation contains "BUTTON MARKING" → Button Marking\n                    "IRON"           → Ironer\n                    "TAILOR"         → Tailor\n                    "KAJA OPERATOR"  → Tailor\n                    "BUTTON OPERATOR"→ Tailor\notherwise → Other',
+        src: ['Dim_Employees: Worker Type', 'Employees tab: Designation (from the piece-rate and direct files)'],
+        rules: ['Worker Type in Dim_Employees always wins. Tailor / TAILOR / Tailors all mean Tailor; Ironer(s) means Ironer; any other value is shown as typed and becomes its own type in the filter.', 'Only "Tailor" counts in the Supervisor KPI scorecard.', 'The Designation rules are used only when Worker Type is blank or the worker is not in Dim_Employees. They are checked top to bottom; the first match wins.'],
       },
       {
         id: 'period', title: 'Periods',
