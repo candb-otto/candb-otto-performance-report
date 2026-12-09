@@ -57,6 +57,12 @@ const Upload = (() => {
       const buf = await file.arrayBuffer();
       const isCsv = /\.csv$/i.test(file.name);
       const wb = XLSX.read(buf, { type: 'array', raw: isCsv, cellDates: false });
+      // A CSV has no sheet names: "Dim_Grade.csv" (or "Dim_Grade (1).csv" from Downloads) is the Dim_Grade sheet.
+      if (isCsv) {
+        const base = file.name.replace(/\.csv$/i, '').replace(/\s*\(\d+\)$/, '').trim().toLowerCase();
+        const tab = MASTER_TABS.find(t => t.toLowerCase() === base);
+        if (tab) { wb.Sheets[tab] = wb.Sheets[wb.SheetNames[0]]; wb.SheetNames = [tab]; }
+      }
       const masterTabs = wb.SheetNames.filter(x => MASTER_TABS.includes(x));
       if (masterTabs.length) return readMaster(wb, masterTabs, res, err, warn, info);
       const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true });
@@ -221,7 +227,7 @@ const Upload = (() => {
     'Dim_Part Code': ['ITEM CODE', 'SAM'],
   };
   // Same rules as the report engine (report-engine.js gradeDesigOf / salaryOf).
-  const GRADE_DESIG_MAP = { 'Sew Ironers': 'Ironers' }, GRADE_ALIAS = { T: 'TRAINING' };
+  const GRADE_DESIG_MAP = { 'Sew Ironers': 'Ironers' };
   const squash = v => s(v).replace(/\s+/g, ' ');
   const gradeDesigOf = d => { const t = squash(d); return GRADE_DESIG_MAP[t] || (/IRON/i.test(t) ? 'Ironers' : /TAILOR/i.test(t) ? 'Tailors' : t); };
   const gradeKey = (d, g) => `${squash(d).toUpperCase()}|${squash(g).toUpperCase()}`;
@@ -251,7 +257,7 @@ const Upload = (() => {
     for (const r of emp.data) {
       if (ei('Status') >= 0 && /left/i.test(s(r[ei('Status')]))) continue;
       const d = gradeDesigOf(r[ei('Grade Designation')]), gr = squash(r[ei('GRADE')]).toUpperCase();
-      if (!keys.has(gradeKey(d, gr)) && !(GRADE_ALIAS[gr] && keys.has(gradeKey(d, GRADE_ALIAS[gr])))) { n++; const k = `${d} ${gr}`; miss[k] = (miss[k] || 0) + 1; }
+      if (!keys.has(gradeKey(d, gr))) { n++; const k = `${d} ${gr}`; miss[k] = (miss[k] || 0) + 1; }
     }
     if (n) {
       const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, c]) => `"${d}" ${c}`).join(', ');
@@ -273,7 +279,9 @@ const Upload = (() => {
       const rows = aoa.slice(1).filter(r => r.some(v => s(v) !== '')).map(r => header.map((h, i) => {
         const v = r[i];
         if (dateCol[i] && typeof v === 'number') return toIso(v) || v;
-        return typeof v === 'number' ? v : s(v);
+        if (typeof v === 'number') return v;
+        const t = s(v);   // a CSV gives text: store plain numbers ("22000") as numbers, keep codes like "0848" as typed
+        return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(t) ? Number(t) : t;
       }));
       res.sheets.push({ name: t, header, rows: rows.length, data: rows });
     }

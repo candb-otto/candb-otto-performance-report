@@ -309,7 +309,7 @@ const Reports = (() => {
     $('checksBody').innerHTML =
       sec('emps', 'Workers not in Dim_Employees', `Paid in ${esc(c.period ? c.period.label : 'this period')} but missing from Dim_Employees, so they have no unit, supervisor, PM or grade. Add them on the Masters page (Dim_Employees).`, c.notInMaster.length) +
       sec('sup', 'Supervisor code missing', 'Employees in Dim_Employees whose Supervisor Emp ID is not in Dim_Supervisor. Their earnings have no PM.', c.missingSup.length) +
-      sec('grade', 'Grade not found', 'Employees whose Grade Designation + GRADE has no SALARY in Dim_Grade. They show "No grade" in the grade check. Long HR names count by their wording: TAILOR = Tailors, IRON = Ironers; grade T = TRAINING.', c.noGrade.length) +
+      sec('grade', 'Grade not found', 'Employees whose Grade Designation + GRADE has no SALARY in Dim_Grade. They show "No grade" in the grade check. Long HR names count by their wording: TAILOR = Tailors, IRON = Ironers. GRADE must match the Dim_Grade Grade exactly.', c.noGrade.length) +
       sec('gradeRows', 'Dim_Grade rows not used', 'Salary rows with no SALARY, or an Effective From that is not a date (use dd/mm/yyyy). Fix them on the Masters page (Dim_Grade).', (c.badGrades || []).length) +
       sec('items', 'Item codes with no SAM', `Item codes used in the ${esc(month)} piece-rate data that are missing from Dim_Part Code or have a blank SAM there. Their earnings still count, but their pieces are left out of SAM efficiency (and WIP cannot place a missing code in a process stage). Fill in the SAM on the Masters page (Dim_Part Code).`, c.items.length) +
       '<p class="note small">Lots in the piece-rate data that are missing from the lot details are listed on the WIP page.</p>';
@@ -438,7 +438,7 @@ const Reports = (() => {
       });
     }
 
-    const gradeOrder = ['A+', 'A', 'B', 'C', 'TRAINING'];
+    const gradeOrder = ['MULTI SKILL', 'A+', 'A', 'B', 'C', 'D', 'TRAINING', 'T', 'No grade'];
     const gd = {};
     for (const e of rep.emps) {
       const g = e.met === null ? 'No grade' : (e.grade || '').toUpperCase();
@@ -447,7 +447,7 @@ const Reports = (() => {
     }
     const gradeRows = Object.values(gd).sort((a, b) => (gradeOrder.indexOf(a.grade) + 1 || 99) - (gradeOrder.indexOf(b.grade) + 1 || 99));
     Charts.bars($('chGrade'), {
-      orient: 'v', rows: gradeRows, height: 230, cat: r => r.grade === 'TRAINING' ? 'Training' : r.grade, catLabel: 'Grade', fmt: int, labelEvery: 1, valueLabels: true,
+      orient: 'v', rows: gradeRows, height: 230, cat: r => r.grade === 'TRAINING' ? 'Training' : r.grade === 'MULTI SKILL' ? 'Multi Skill' : r.grade, catLabel: 'Grade', fmt: int, labelEvery: 1, valueLabels: true,
       series: [
         { label: 'Met', color: css('--st-good'), value: r => r.met },
         { label: 'Shortfall', color: css('--st-crit'), value: r => r.short },
