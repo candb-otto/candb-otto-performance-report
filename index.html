@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PM &amp; Supervisor Performance</title>
+  <meta name="theme-color" content="#0b2014">
+  <link rel="icon" href="img/otto-logo.png">
+  <link rel="stylesheet" href="cb-theme.css">
+  <link rel="stylesheet" href="app.css?v=20261209b">
+  <link rel="stylesheet" href="pr.css?v=20261209b">
+</head>
+<body>
+
+  <!-- ===== Login / setup / first-login screen ===== -->
+  <div id="authScreen" class="auth">
+    <aside class="auth-brand" aria-hidden="true">
+      <div class="brand-body">
+        <div class="client-tile"><img src="img/otto-logo.png" alt="Otto"></div>
+        <p class="eyebrow">PM &amp; Supervisor Performance</p>
+        <h1>Every tailor, supervisor<br>and PM, measured fairly.</h1>
+        <p class="lead">Piece-rate earnings, grade checks, supervisor KPI scores and lot WIP, from the files you upload.</p>
+        <ul class="brand-points">
+          <li><span class="dot"></span>Upload the ERP piece-rate, direct amount and lot files</li>
+          <li><span class="dot"></span>Each PM and supervisor sees their own teams</li>
+          <li><span class="dot"></span>Every number shows how it was calculated</li>
+        </ul>
+      </div>
+      <p class="brand-foot">Otto Clothing Pvt Ltd</p>
+    </aside>
+
+    <section class="auth-main">
+      <div class="auth-panel">
+        <img class="auth-logo client" src="img/otto-logo.png" alt="Otto">
+
+        <form id="loginForm" class="hidden" autocomplete="on" novalidate>
+          <h2 class="auth-title">Welcome back</h2>
+          <p class="auth-sub">Log in to continue to the Performance Report.</p>
+          <div class="auth-status status" id="authStatus" role="alert"></div>
+          <label class="ifield">
+            <span class="ifield-label">Login ID</span>
+            <span class="ifield-box">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+              <input id="loginId" name="username" autocomplete="username" placeholder="Your login ID" required>
+            </span>
+          </label>
+          <label class="ifield">
+            <span class="ifield-label">Password</span>
+            <span class="ifield-box">
+              <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input id="loginPw" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+              <button type="button" class="show-pw" data-for="loginPw" aria-label="Show password">Show</button>
+            </span>
+          </label>
+          <button class="btn primary auth-btn" type="submit" id="loginBtn">Log in</button>
+          <p class="auth-help">Forgot your password? Ask the admin to reset it.</p>
+        </form>
+
+        <form id="setupForm" class="hidden" autocomplete="off" novalidate>
+          <h2 class="auth-title">First-time setup</h2>
+          <p class="auth-sub">No users yet. Create the first admin login with the setup code.</p>
+          <div class="auth-status status" id="setupStatus" role="alert"></div>
+          <label class="ifield"><span class="ifield-label">Setup code</span>
+            <span class="ifield-box"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <input id="suCode" type="password" autocomplete="off" required></span></label>
+          <label class="ifield"><span class="ifield-label">Your name</span>
+            <span class="ifield-box"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+              <input id="suName" maxlength="60" required></span></label>
+          <label class="ifield"><span class="ifield-label">Login ID</span>
+            <span class="ifield-box"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/></svg>
+              <input id="suLogin" maxlength="30" placeholder="e.g. mari" autocomplete="username" required></span></label>
+          <label class="ifield"><span class="ifield-label">Password</span>
+            <span class="ifield-box"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input id="suPw" type="password" autocomplete="new-password" required>
+              <button type="button" class="show-pw" data-for="suPw">Show</button></span></label>
+          <p class="auth-help left">At least 8 characters, with letters and numbers.</p>
+          <button class="btn primary auth-btn" type="submit">Create admin login</button>
+        </form>
+
+        <form id="firstPwForm" class="hidden pw-form" autocomplete="off" novalidate>
+          <h2 class="auth-title">Set your password</h2>
+          <p class="auth-sub">You are using a temporary password. Choose your own to continue.</p>
+          <div class="auth-status status" id="firstPwStatus" role="alert"></div>
+          <label class="ifield"><span class="ifield-label">Temporary password</span>
+            <span class="ifield-box"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input name="current" id="fpCurrent" type="password" autocomplete="current-password" required>
+              <button type="button" class="show-pw" data-for="fpCurrent">Show</button></span></label>
+          <label class="ifield"><span class="ifield-label">New password</span>
+            <span class="ifield-box"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <input name="next" id="fpNew" type="password" autocomplete="new-password" required>
+              <button type="button" class="show-pw" data-for="fpNew">Show</button></span></label>
+          <label class="ifield"><span class="ifield-label">Type the new password again</span>
+            <span class="ifield-box"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+              <input name="next2" type="password" autocomplete="new-password" required></span></label>
+          <p class="auth-help left">At least 8 characters, with letters and numbers.</p>
+          <button class="btn primary auth-btn" type="submit">Save and continue</button>
+          <p class="auth-help"><button type="button" class="link" data-logout>Log out</button></p>
+        </form>
+      </div>
+      <div class="powered"><span>Powered by</span><img src="img/cb-logo.jpg" alt="C&amp;B Consulting &amp; Beyond"></div>
+      <p class="auth-foot">Secure login · Sessions end after 12 hours</p>
+    </section>
+  </div>
+
+  <!-- ===== Main app ===== -->
+  <div id="appShell" class="hidden">
+    <div class="appbar">
+      <img class="appbar-logo client" src="img/otto-logo.png" alt="Otto">
+      <span class="appbar-sep"></span>
+      <span class="appbar-name">PM &amp; Supervisor Performance</span>
+      <div class="user-chip" title="Logged in">
+        <span class="avatar" id="avatar"></span>
+        <span class="user-text"><b id="userName"></b><small id="userRole"></small></span>
+      </div>
+    </div>
+
+    <div class="shell-body">
+      <nav id="sidebar" class="collapsed" aria-label="Main menu">
+        <button id="toggle" class="nav-btn" title="Show / hide menu" aria-label="Show or hide menu">
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span>
+        </button>
+        <button class="nav-btn" data-route="home" title="Home">
+          <svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span>
+        </button>
+        <button class="nav-btn" data-route="summary" title="Summary">
+          <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Summary</span>
+        </button>
+        <button class="nav-btn" data-route="workers" title="Tailor detail">
+          <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Tailor detail</span>
+        </button>
+        <button class="nav-btn" data-route="upload" data-roles="admin uploader" title="Upload data">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg><span>Upload data</span>
+        </button>
+        <button class="nav-btn" data-route="users" data-roles="admin" title="Users">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5"/></svg><span>Users</span>
+        </button>
+        <button class="nav-btn" data-route="password" title="Change password">
+          <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Change password</span>
+        </button>
+        <button class="nav-btn" data-logout title="Log out">
+          <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Log out</span>
+        </button>
+        <div class="side-powered" title="Powered by C&amp;B Consulting &amp; Beyond"><span>Powered by</span><img src="img/cb-logo.jpg" alt="C&amp;B Consulting &amp; Beyond"></div>
+      </nav>
+
+      <main>
+        <h1 class="page-title" id="pageTitle">Home</h1>
+        <div class="status" id="status" role="status"></div>
+
+        <!-- Filter bar shared by the report pages -->
+        <div class="infobar hidden" id="repBar">
+          <div class="filters">
+            <label>Period<select id="fPeriod"></select></label>
+            <label>Unit<select id="fUnit"></select></label>
+            <label id="fPmWrap">PM<select id="fPm"></select></label>
+            <label id="fSupWrap">Supervisor<select id="fSup"></select></label>
+            <label>Worker type<select id="fWtype"></select></label>
+            <button id="clearFilters" class="link" type="button">Clear</button>
+          </div>
+          <p class="note small" id="repNote"></p>
+        </div>
+
+        <!-- Home: what data is loaded -->
+        <section class="view" id="view-home">
+          <div class="home-head">
+            <p class="greet" id="greet"></p>
+            <p class="note" id="homeSub"></p>
+          </div>
+          <div class="tiles" id="homeTiles"></div>
+          <div class="card soon-card">
+            <h2>Reports</h2>
+            <p class="note" style="margin:0 0 10px">Open <b>Summary</b> for earnings and the grade check by PM and supervisor, or <b>Tailor detail</b> for each worker. Supervisor KPI, lot WIP, data checks and SAM efficiency come next.</p>
+            <button class="btn primary" type="button" data-route-link="summary">Open Summary</button>
+          </div>
+        </section>
+
+        <!-- Summary -->
+        <section class="view hidden" id="view-summary">
+          <div class="crumbs" id="crumbs"></div>
+          <div class="tiles" id="tiles"></div>
+          <div class="card"><h2>Daily earnings</h2><div id="chDaily"></div></div>
+          <div class="grid2">
+            <div class="card"><h2 id="chEarnTitle">Earnings by PM</h2><div id="chEarn"></div></div>
+            <div class="card"><h2 id="chMetTitle">Met grade % by PM</h2><div id="chMet"></div></div>
+          </div>
+          <div class="card"><h2>Grade check by grade</h2><div id="chGrade"></div></div>
+          <div id="pmBlock">
+            <div class="sec-title">By PM <small>Click a PM to see their supervisors</small></div>
+            <div id="tblPm"></div>
+          </div>
+          <div class="sec-title">By supervisor <small>Click a supervisor to see their workers</small></div>
+          <div id="tblSup"></div>
+        </section>
+
+        <!-- Tailor detail -->
+        <section class="view hidden" id="view-workers">
+          <div class="sec-title">Workers <small id="workersSub"></small></div>
+          <div id="tblWorkers"></div>
+        </section>
+
+        <!-- Upload data (admin, uploader) -->
+        <section class="view hidden" id="view-upload">
+          <div class="sec-title">Upload a file <small>Piece rate · Direct amount · Lot details · Master Data Sheet (admin) · loading a date again replaces it</small></div>
+          <label class="dropzone" id="dropzone" tabindex="0">
+            <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xls,.csv" multiple>
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3"/></svg>
+            <span><b>Choose Excel or CSV files</b> or drag them here</span>
+            <small>e.g. PCS RATE DETAILS 02.11.2026.xlsx, Direct 02.11.2026.xlsx, Lot_01-08-2026 To 23-08-2026.csv — files are read on this computer; only the needed columns are sent</small>
+          </label>
+
+          <div id="checkList"></div>
+          <div class="check-bar hidden" id="checkBar">
+            <span class="note" id="checkSummary"></span>
+            <span class="check-actions">
+              <button class="btn" type="button" id="clearFilesBtn">Clear</button>
+              <button class="btn primary" type="button" id="uploadBtn" disabled>Upload</button>
+            </span>
+          </div>
+
+          <div class="sec-title">Data in the Google Sheet <small id="cellNote"></small></div>
+          <div class="cell-meter hidden" id="cellMeter"><div class="bar"><i id="cellBar"></i></div><span id="cellText"></span></div>
+          <div id="dataStatus"></div>
+
+          <div class="sec-title">Upload history <small>Last 200 uploads</small></div>
+          <div id="historyTbl"></div>
+        </section>
+
+        <!-- Users (admin) -->
+        <section class="view hidden" id="view-users">
+          <div class="sec-title">Add a user <small>A temporary password is made for them</small></div>
+          <form class="filters inline" id="addUserForm" autocomplete="off">
+            <label>Full name<input id="newName" required maxlength="60"></label>
+            <label>Login ID<input id="newLogin" required maxlength="30" placeholder="e.g. ravi.k"></label>
+            <label>Role<select id="newRole"></select></label>
+            <label class="hidden" id="newPmWrap">PM<select id="newPm"></select></label>
+            <label class="hidden" id="newSupWrap">Supervisor<select id="newSup"></select></label>
+            <button class="btn primary" type="submit">Add user</button>
+          </form>
+          <p class="note small" id="peopleNote"></p>
+          <div class="temp-box hidden" id="tempBox"></div>
+
+          <div class="sec-title">Users <small id="userCount"></small></div>
+          <div id="userTbl"></div>
+
+          <div class="sec-title">Recent activity <small>Last 300 events</small></div>
+          <div id="activityTbl"></div>
+        </section>
+
+        <!-- Change password -->
+        <section class="view hidden" id="view-password">
+          <form class="card pw-card pw-form" id="pwForm" autocomplete="off" novalidate>
+            <h2>Change password</h2>
+            <p class="note">You will stay logged in on this device. Other devices will be logged out.</p>
+            <label class="field">Current password<input name="current" type="password" autocomplete="current-password" required></label>
+            <label class="field">New password<input name="next" type="password" autocomplete="new-password" required></label>
+            <label class="field">Type the new password again<input name="next2" type="password" autocomplete="new-password" required></label>
+            <p class="note small">At least 8 characters, with letters and numbers.</p>
+            <button class="btn primary" type="submit">Save new password</button>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Edit user dialog -->
+  <dialog id="editDlg" class="dlg">
+    <form id="editForm" method="dialog">
+      <h2>Edit user <small id="editLogin"></small></h2>
+      <label class="field">Full name<input id="edName" maxlength="60" required></label>
+      <label class="field">Role<select id="edRole"></select></label>
+      <label class="field hidden" id="edPmWrap">PM<select id="edPm"></select></label>
+      <label class="field hidden" id="edSupWrap">Supervisor<select id="edSup"></select></label>
+      <div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" id="edSave" value="save">Save</button></div>
+    </form>
+  </dialog>
+
+  <script src="app.js?v=20261209b"></script>
+  <script src="upload.js?v=20261209b"></script>
+  <script src="charts.js?v=20261209b"></script>
+  <script src="reports.js?v=20261209b"></script>
+</body>
+</html>
