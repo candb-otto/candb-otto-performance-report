@@ -53,11 +53,11 @@ function say(msg, kind) {
 }
 
 // ---------- routing ----------
-const TITLES = { home: 'Home', summary: 'Summary', workers: 'Tailor Detail', kpi: 'Supervisor KPI Scorecard', wip: 'WIP by Lot and Process Stage', checks: 'Data Checks', calc: "How It's Calculated", upload: 'Upload Data', users: 'Users', password: 'Change Password' };
-const ROUTE_ROLES = { upload: ['admin', 'uploader'], users: ['admin'], checks: ['admin', 'uploader', 'viewer'] };
+const TITLES = { summary: 'Summary', workers: 'Tailor Detail', kpi: 'Supervisor KPI Scorecard', wip: 'WIP by Lot and Process Stage', checks: 'Data Checks', calc: "How It's Calculated", upload: 'Upload Data', users: 'Users', masters: 'Masters', settings: 'Settings', password: 'Change Password' };
+const ROUTE_ROLES = { upload: ['admin', 'uploader'], users: ['admin'], masters: ['admin'], settings: ['admin'], checks: ['admin', 'uploader', 'viewer'] };
 
 function go(route) { if (location.hash !== '#/' + route) location.hash = '#/' + route; else render(); }
-const currentRoute = () => (location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
+const currentRoute = () => (location.hash.replace(/^#\/?/, '') || 'summary').split('?')[0];
 
 function render() {
   const u = state.user, authMode = !u || u.mustChange;
@@ -72,7 +72,7 @@ function render() {
     return;
   }
   let route = currentRoute();
-  if (!TITLES[route] || (ROUTE_ROLES[route] && !ROUTE_ROLES[route].includes(u.role))) route = 'home';
+  if (!TITLES[route] || (ROUTE_ROLES[route] && !ROUTE_ROLES[route].includes(u.role))) route = 'summary';
   if (route !== 'upload' && typeof Upload !== 'undefined' && Upload.busy()) { history.replaceState(null, '', '#/upload'); route = 'upload'; }
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + route));
   document.querySelectorAll('#sidebar [data-route]').forEach(b => {
@@ -85,7 +85,9 @@ function render() {
   $('userRole').textContent = `${u.loginId} · ${ROLE_LABEL[u.role] || u.role}`;
   $('avatar').textContent = initials(u.name);
   say('');
-  if (route === 'home') loadHome();
+  checkSheetFull();
+  if (route === 'masters') Masters.show();
+  if (route === 'settings') Settings.show();
   if (route === 'users') loadUsers();
   if (route === 'upload') Upload.load();
   const isReport = typeof Reports !== 'undefined' && Reports.routes.includes(route);
@@ -244,30 +246,12 @@ function pager(page, pages, total) {
 const when = iso => iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
 const monthName = ym => ym ? new Date(ym + '-01T00:00:00').toLocaleString('en-IN', { month: 'short', year: 'numeric' }) : '';
 
-// ---------- home ----------
-async function loadHome() {
-  const u = state.user;
-  const hr = new Date().getHours();
-  $('greet').textContent = `Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${u.name.split(' ')[0]}`;
-  $('homeSub').textContent = `${ROLE_LABEL[u.role]} · ${ROLE_NOTE[u.role]}`;
-  $('homeTiles').innerHTML = '<div class="note">Loading…</div>';
-  try {
-    const d = await api('/api/data-status');
-    const sum = type => {
-      const t = d.tabs.filter(x => x.type === type);
-      const months = t.map(x => x.month).filter(Boolean).sort();
-      return { rows: t.reduce((a, x) => a + x.rows, 0), months, last: d.lastByType[type] };
-    };
-    const tile = (k, s, sub) => `<div class="tile"><div class="k">${k}</div><div class="v">${int(s.rows)}</div><div class="s">${sub}</div></div>`;
-    const span = s => s.months.length ? `${monthName(s.months[0])}${s.months.length > 1 ? ' to ' + monthName(s.months[s.months.length - 1]) : ''}` : 'Not loaded yet';
-    const upd = s => s.last ? ` · updated ${when(s.last.at)}` : '';
-    const pcs = sum('pcs'), dir = sum('direct'), lots = sum('lots'), mas = sum('master');
-    $('homeTiles').innerHTML = tile('Piece-rate rows', pcs, span(pcs) + upd(pcs)) + tile('Direct amount rows', dir, span(dir) + upd(dir)) +
-      tile('Lot rows', lots, span(lots) + upd(lots)) +
-      `<div class="tile"><div class="k">Master data</div><div class="v">${mas.rows ? int(d.tabs.filter(x => x.type === 'master').length) + ' lists' : '–'}</div><div class="s">${mas.last ? 'Updated ' + when(mas.last.at) : 'Not loaded yet'}</div></div>` +
-      `<div class="tile"><div class="k">Employees seen</div><div class="v">${int(d.employees)}</div><div class="s">From piece-rate and direct files</div></div>`;
-    if (u.role === 'admin' && d.cells >= d.cellWarn) say(`The Google Sheet is ${Math.round(d.cells / d.cellLimit * 100)}% full. Move the oldest months to the archive (Upload data → Archive).`);
-  } catch (err) { $('homeTiles').innerHTML = ''; say(err.message, 'error'); }
+// Admins get a warning once per visit when the Google Sheet is nearly full.
+let sheetChecked = false;
+function checkSheetFull() {
+  if (sheetChecked || !state.user || state.user.role !== 'admin') return;
+  sheetChecked = true;
+  api('/api/data-status').then(d => { if (d.cells >= d.cellWarn) say(`The Google Sheet is ${Math.round(d.cells / d.cellLimit * 100)}% full. Move the oldest months to the archive (Upload data → Archive).`); }).catch(() => {});
 }
 
 // ---------- users (admin) ----------

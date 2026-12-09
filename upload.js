@@ -369,5 +369,5 @@ const Upload = (() => {
   $('uploadBtn').addEventListener('click', uploadAll);
   $('clearFilesBtn').addEventListener('click', () => { files = []; drawFiles(); say(''); });
 
-  return { load, busy: () => busy };
+  return { load, busy: () => busy, loadXlsx };
 })();

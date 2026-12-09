@@ -60,7 +60,7 @@ const Charts = (() => {
     const d = document.createElement('div'); d.className = 'viz-legend';
     for (const s of series) {
       const item = document.createElement('span');
-      const sw = document.createElement('i'); sw.style.background = s.color; item.appendChild(sw);
+      const sw = document.createElement('i'); sw.style.background = s.color; if (s.kind) sw.className = 'lg-' + s.kind; item.appendChild(sw);
       item.appendChild(document.createTextNode(s.label));
       d.appendChild(item);
     }
@@ -93,7 +93,11 @@ const Charts = (() => {
     container.replaceChildren();
     if (!o.rows.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No data for this selection'; container.appendChild(e); return; }
     const head = document.createElement('div'); head.className = 'viz-head';
-    if (o.series.length > 1) head.appendChild(legend(o.series)); else head.appendChild(document.createElement('span'));
+    const keys = o.series.length > 1 ? [...o.series] : [];
+    if (o.series.length === 1 && (o.marker || o.line)) keys.push(o.series[0]);
+    if (o.marker) keys.push({ label: o.marker.label, color: o.marker.color || '#0b2014', kind: 'marker' });
+    if (o.line) keys.push({ label: o.line.label, color: o.line.color || '#0b2014', kind: 'line' });
+    head.appendChild(keys.length ? legend(keys) : document.createElement('span'));
     const tog = document.createElement('button'); tog.className = 'viz-toggle'; tog.textContent = 'Table';
     head.appendChild(tog);
     container.appendChild(head);
@@ -102,7 +106,8 @@ const Charts = (() => {
     tog.onclick = () => { asTable = !asTable; tog.textContent = asTable ? 'Chart' : 'Table'; draw(); };
 
     const totals = o.rows.map(r => o.series.reduce((a, s) => a + Math.max(0, s.value(r) || 0), 0));
-    const max = o.max || niceMax(Math.max(...totals, o.ref ? o.ref.value : 0));
+    const extra = o.rows.flatMap(r => [o.marker ? o.marker.value(r) : null, o.line ? o.line.value(r) : null]).filter(v => v !== null && v !== undefined && isFinite(v));
+    const max = o.max || niceMax(Math.max(...totals, o.ref ? o.ref.value : 0, ...extra));
 
     function draw() {
       body.replaceChildren();
@@ -115,6 +120,8 @@ const Charts = (() => {
       node.addEventListener('pointermove', ev => {
         const lines = o.series.map(s => ({ color: s.color, value: o.fmt(s.value(r)), label: s.label }));
         if (o.series.length > 1 && o.stackTotal !== false) lines.push({ value: o.fmt(totals[i]), label: 'Total' });
+        if (o.marker) { const v = o.marker.value(r); lines.push({ color: o.marker.color || '#0b2014', value: v === null || v === undefined ? '–' : o.fmt(v), label: o.marker.label }); }
+        if (o.line) { const v = o.line.value(r); lines.push({ color: o.line.color || '#0b2014', value: v === null || v === undefined ? '–' : o.fmt(v), label: o.line.tipLabel ? o.line.tipLabel(r) : o.line.label }); }
         (o.tipExtra ? o.tipExtra(r) : []).forEach(x => lines.push(x));
         showTip(ev, o.cat(r), lines);
       });
@@ -155,9 +162,15 @@ const Charts = (() => {
           return barPath(x, y0 - ys(v), bw, Math.max(0, h), 'v', isLast);
         });
         if (o.valueLabels && totals[i] > 0) text(g, cx, mt + ph - ys(totals[i]) - 5, o.fmt(totals[i]), { class: 'viz-val', 'text-anchor': 'middle' });
+        if (o.marker) { const v = o.marker.value(r); if (v !== null && v !== undefined) el('line', { x1: x - 4, x2: x + bw + 4, y1: mt + ph - ys(v), y2: mt + ph - ys(v), class: 'viz-marker', stroke: o.marker.color || '#0b2014' }, g); }
         if (i % every === 0) text(svg, cx, H - mb + 16, o.cat(r, true), { class: 'viz-tick', 'text-anchor': 'middle' });
         hover(g, r, i);
       });
+      if (o.line) {
+        const pts = o.rows.map((r, i) => [ml + band * i + band / 2, o.line.value(r)]).filter(([, v]) => v !== null && v !== undefined);
+        if (pts.length > 1) el('path', { d: pts.map(([x, v], i) => `${i ? 'L' : 'M'}${x},${mt + ph - ys(v)}`).join(''), class: 'viz-line', stroke: o.line.color || '#0b2014' }, svg);
+        pts.forEach(([x, v]) => el('circle', { cx: x, cy: mt + ph - ys(v), r: 3.5, class: 'viz-dot', fill: o.line.color || '#0b2014' }, svg));
+      }
       if (o.ref) refLine(svg, ml, W - mr, mt + ph - ys(o.ref.value), o.ref.label, 'v');
     }
 
@@ -180,7 +193,9 @@ const Charts = (() => {
         const lab = o.cat(r);
         text(g, labelW - 10, y + bh / 2 + 4, lab.length > 26 ? lab.slice(0, 25) + '…' : lab, { class: 'viz-cat', 'text-anchor': 'end' });
         stack(g, r, i, (acc, v, isLast, isFirst) => barPath(labelW + xs(acc) + (isFirst ? 0 : GAP), y, Math.max(0, xs(v) - (isFirst ? 0 : GAP)), bh, 'h', isLast));
-        if (o.valueLabels !== false) text(g, labelW + xs(totals[i]) + 6, y + bh / 2 + 4, o.fmt(o.labelValue ? o.labelValue(r) : totals[i]), { class: 'viz-val' });
+        const mv = o.marker ? o.marker.value(r) : null;
+        if (mv !== null && mv !== undefined) el('line', { x1: labelW + xs(mv), x2: labelW + xs(mv), y1: y - 4, y2: y + bh + 4, class: 'viz-marker', stroke: o.marker.color || '#0b2014' }, g);
+        if (o.valueLabels !== false) text(g, labelW + Math.max(xs(totals[i]), mv ? xs(mv) : 0) + 6, y + bh / 2 + 4, o.fmt(o.labelValue ? o.labelValue(r) : totals[i]), { class: 'viz-val' });
         hover(g, r, i);
       });
       if (o.ref) refLine(svg, mt, H - mb, labelW + xs(o.ref.value), o.ref.label, 'h');
@@ -198,5 +213,25 @@ const Charts = (() => {
   let rt;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => document.querySelectorAll('.viz').forEach(c => c._redraw && c._redraw()), 150); });
 
-  return { bars, compact };
+  /*
+   Heatmap table: o = { rows, rowHead: [{ label, html: r => string, num }], cells: [{ label, value: r => 0..1 | null, text: r => string }],
+                        tail: [{ label, html: r => string, num }], onClick(r), empty }
+   Cell colour: one hue, light (low) to dark (high); text turns white on dark cells.
+  */
+  const RAMP = ['#f1f6f2', '#d4e8da', '#a9d1b6', '#76b48d', '#3f8f60', '#1f6b42'];
+  function heatColor(v) { const i = Math.max(0, Math.min(RAMP.length - 1, Math.floor(v * (RAMP.length - 1) + 0.5))); return [RAMP[i], i >= 4 ? '#fff' : '#0b2014']; }
+  function heat(container, o) {
+    container.classList.add('heat');
+    if (!o.rows.length) { container.innerHTML = `<div class="empty">${o.empty || 'No data for this selection'}</div>`; return; }
+    const th = c => `<th class="${c.num ? 'num' : ''}">${c.label}</th>`;
+    const body = o.rows.map((r, i) => `<tr data-i="${i}">${(o.rowHead || []).map(c => `<td class="${c.num ? 'num' : ''}">${c.html(r)}</td>`).join('')}` +
+      o.cells.map(c => { const v = c.value(r); if (v === null || v === undefined) return `<td class="hc none">${c.empty || '–'}</td>`; const [bg, fg] = heatColor(v); return `<td class="hc" style="background:${bg};color:${fg}">${c.text(r)}</td>`; }).join('') +
+      (o.tail || []).map(c => `<td class="${c.num ? 'num' : ''}">${c.html(r)}</td>`).join('') + '</tr>').join('');
+    const scale = RAMP.map(c => `<i style="background:${c}"></i>`).join('');
+    container.innerHTML = `<div class="tbl-wrap"><table class="heat-table${o.onClick ? ' clickable' : ''}"><thead><tr>${(o.rowHead || []).map(th).join('')}${o.cells.map(c => `<th class="hc">${c.label}</th>`).join('')}${(o.tail || []).map(th).join('')}</tr></thead><tbody>${body}</tbody></table></div>` +
+      `<div class="heat-key"><span>Low</span>${scale}<span>High</span><span class="none-key">– no data</span></div>`;
+    if (o.onClick) container.querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => o.onClick(o.rows[+tr.dataset.i]));
+  }
+
+  return { bars, compact, heat, heatColor };
 })();

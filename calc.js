@@ -4,7 +4,7 @@ function renderCalcPage(el, ctx) {
   const { rep, wip, money, pct, int, esc } = ctx;
   const period = rep.period;
   if (!period) { el.innerHTML = '<div class="card"><p class="note" style="margin:0">Upload piece-rate data to see the formulas with worked examples.</p></div>'; return; }
-  const prorate = period.days / period.monthDays;
+  const prorate = period.prorate || period.days / period.monthDays;
   const w = rep.weights || {};
   const wp = k => Math.round((w[k] || 0) * 100) + '%';
 
@@ -54,7 +54,7 @@ function renderCalcPage(el, ctx) {
         formula: 'Minimum salary = SALARY × (days in period ÷ days in month)\n\nSALARY = Dim_Grade[Designation = Grade Designation,\n                  Grade = GRADE]',
         src: ['Dim_Employees: GRADE, Grade Designation', 'Dim_Grade: SALARY'],
         rules: ['Pre .SALARY is not used.', 'Sew Ironers use the Ironers salary.', 'Full month = full SALARY; 1–15 = 15 ÷ days in month; 16–end = remaining days ÷ days in month.', 'If only some days of the period are uploaded, the minimum is still for the whole period, so shortfalls look bigger until all days are in.'],
-        example: t && t.minSalary !== null && ex([['Worker', who], ['Grade', `${esc(t.gradeDesig)} ${esc(t.grade)}`], ['Monthly SALARY', money(t.minSalary / prorate)], ['Period factor', `${period.days} ÷ ${period.monthDays} = ${prorate.toFixed(3)}`]], ['Minimum salary', money(t.minSalary)]),
+        example: t && t.minSalary !== null && ex([['Worker', who], ['Grade', `${esc(t.gradeDesig)} ${esc(t.grade)}`], ['Monthly SALARY', money(t.minSalary / prorate)], ['Period factor', period.key === 'custom' ? `Σ days in each month ÷ days in that month = ${prorate.toFixed(3)}` : `${period.days} ÷ ${period.monthDays} = ${prorate.toFixed(3)}`]], ['Minimum salary', money(t.minSalary)]),
       },
       {
         id: 'met', title: 'Met / Shortfall',
@@ -73,7 +73,7 @@ function renderCalcPage(el, ctx) {
         example: ex([['Selection', esc(period.label)], ['Workers met', int(tot.met)], ['Workers with a grade', int(tot.graded)]], ['Met grade %', tot.graded ? pct(tot.met / tot.graded * 100) : '–']),
       },
     ]],
-    ['SAM efficiency', [
+    ...(rep.samVisible === false ? [] : [['SAM efficiency', [
       {
         id: 'earned', title: 'Earned minutes',
         what: 'Standard minutes of work the pieces are worth.',
@@ -98,7 +98,7 @@ function renderCalcPage(el, ctx) {
         rules: ['Above 100% means more standard minutes were done than the shift length (often a sign that SAM values are low).', 'Not capped in the reports; capped at 100% only for the KPI points.'],
         example: te && ex([['Earned minutes', int(te.earnedMin)], ['Available minutes', int(te.availMin)]], ['SAM efficiency', pct(te.eff)]),
       },
-    ]],
+    ]]]),
     ['Supervisor KPI', [
       {
         id: 'mu', title: `Machine utilisation (${wp('Machine Utilisation')})`,
@@ -198,6 +198,7 @@ function renderCalcPage(el, ctx) {
     ]],
   ];
 
+  if (rep.samVisible === false) for (const g of groups) g[1] = g[1].filter(c => c.id !== 'lineeff');
   el.innerHTML = `<div class="card"><p class="note" style="margin:0">Every number in the reports comes from one of the formulas below. Worked examples use live data from your current selection (${esc(period.label)}${t ? ', example worker ' + esc(t.name || t.emp) : ''}${s ? ', example supervisor ' + esc(s.supName) : ''}${lot ? ', example lot ' + esc(lot.lot) : ''}).${wip ? '' : ' Open the WIP page once to add WIP examples.'}</p></div>` +
     `<div class="calc-toc">${groups.flatMap(([, items]) => items).map(c => `<a href="#calc-${c.id}">${esc(c.title)}</a>`).join('')}</div>` +
     groups.map(([g, items]) => `<div class="calc-group">${esc(g)}</div>` + items.map(c => `
