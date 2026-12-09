@@ -1,5 +1,5 @@
 // "How it's calculated": one card per measure with its formula, source, rules and a worked example from live data.
-// SAM efficiency is on hold (it will be added at the end of the app).
+// Includes SAM efficiency (earned minutes ÷ available minutes).
 function renderCalcPage(el, ctx) {
   const { rep, wip, money, pct, int, esc } = ctx;
   const period = rep.period;
@@ -12,6 +12,8 @@ function renderCalcPage(el, ctx) {
   const t = rep.emps.find(e => e.met !== null && e.staff > 0) || rep.emps.find(e => e.met !== null) || rep.emps[0];
   const s = (rep.kpi || []).find(x => x.machines > 0) || (rep.kpi || [])[0];
   const k = (row, name) => row.kpis.find(x => x.kpi === name);
+  const shift = rep.shiftMinutes || 480;
+  const te = rep.emps.find(e => e.wtype === 'Tailor' && e.eff !== null && !e.samMissingPcs && e.earnedMin > 0) || rep.emps.find(e => e.eff !== null);
   const lot = wip && wip.lot, op = wip && wip.op;
   const tot = rep.emps.reduce((a, e) => ({ graded: a.graded + (e.met !== null), met: a.met + (e.met === true) }), { graded: 0, met: 0 });
 
@@ -71,6 +73,32 @@ function renderCalcPage(el, ctx) {
         example: ex([['Selection', esc(period.label)], ['Workers met', int(tot.met)], ['Workers with a grade', int(tot.graded)]], ['Met grade %', tot.graded ? pct(tot.met / tot.graded * 100) : '–']),
       },
     ]],
+    ['SAM efficiency', [
+      {
+        id: 'earned', title: 'Earned minutes',
+        what: 'Standard minutes of work the pieces are worth.',
+        formula: 'Earned minutes = Σ (Pieces × SAM)\n                 (piece-rate rows where Item Code ≠ 1000)',
+        src: ['Pcs_YYYY_MM: Pieces, Item Code', 'Dim_Part Code: SAM'],
+        rules: ['Rows whose item code is not in Dim_Part Code, or has a blank SAM, are left out and the worker gets a "SAM missing" tag. Their earnings still count.', 'Data checks lists the item codes to fix.'],
+        example: te && ex([['Worker', esc(te.name || te.emp)], ['Pieces with SAM', int(te.pieces - te.samMissingPcs)]], ['Earned minutes', int(te.earnedMin)]),
+      },
+      {
+        id: 'avail', title: 'Available minutes',
+        what: 'Working time the worker had in the period.',
+        formula: `Available minutes = days with a piece-rate entry × ${shift}`,
+        src: ['Pcs_YYYY_MM: Date', `Shift: ${shift} minutes a day`],
+        rules: ['Until attendance data is added, a day counts when the worker has at least one piece-rate entry that day (including staff work, item 1000).', 'Direct amount does not add days.'],
+        example: te && ex([['Days with an entry', te.availMin / shift], ['× minutes a day', shift]], ['Available minutes', int(te.availMin)]),
+      },
+      {
+        id: 'eff', title: 'SAM efficiency',
+        what: 'How much standard work was done in the time available.',
+        formula: 'SAM efficiency = Earned minutes ÷ Available minutes × 100\n\nSupervisor / PM / unit = Σ earned ÷ Σ available of their workers',
+        src: ['Calculated'],
+        rules: ['Above 100% means more standard minutes were done than the shift length (often a sign that SAM values are low).', 'Not capped in the reports; capped at 100% only for the KPI points.'],
+        example: te && ex([['Earned minutes', int(te.earnedMin)], ['Available minutes', int(te.availMin)]], ['SAM efficiency', pct(te.eff)]),
+      },
+    ]],
     ['Supervisor KPI', [
       {
         id: 'mu', title: `Machine utilisation (${wp('Machine Utilisation')})`,
@@ -97,10 +125,11 @@ function renderCalcPage(el, ctx) {
       },
       {
         id: 'lineeff', title: `Line efficiency (${wp('Line Efficiency')})`,
-        what: 'SAM efficiency of the supervisor\'s tailors. On hold: it will be added at the end of the app.',
-        formula: '(on hold)',
-        src: ['Dim_Part Code: SAM'],
-        rules: ['Not scored now. Its weight in Dim_KPI Mark is ' + wp('Line Efficiency') + '.'],
+        what: "SAM efficiency of the supervisor's tailors.",
+        formula: 'Line efficiency = Σ earned minutes ÷ Σ available minutes\n                  (all the supervisor\'s tailors)\nPoints = efficiency (capped at 100%) × ' + wp('Line Efficiency'),
+        src: ['Calculated (see SAM efficiency)'],
+        rules: ['Its weight in Dim_KPI Mark is ' + wp('Line Efficiency') + (w['Line Efficiency'] ? '.' : ', so it is shown but adds no points.')],
+        example: s && s.eff !== null && ex([['Supervisor', esc(s.supName)], ['Earned minutes', int(s.earnedMin)]], ['Line efficiency · points', `${pct(s.eff)} · ${k(s, 'Line Efficiency').points ?? '–'}`]),
       },
       {
         id: 'tmg', title: `Tailors met grade (${wp('Tailors Met Grade')})`,
@@ -115,7 +144,7 @@ function renderCalcPage(el, ctx) {
         formula: 'Score = Σ points of scored KPIs\nMax available = Σ weights of scored KPIs × 100',
         src: ['Dim_KPI Mark: Mark - Supervisor'],
         rules: ['Only tailors count in the KPI scorecard.', 'Supervisors are ranked by score ÷ max available.'],
-        example: s && ex(s.kpis.filter(x => x.weight > 0).map(x => [esc(x.kpi), x.onHold ? 'on hold' : x.points === null ? 'pending' : x.points]), ['Score', `${s.score} / ${s.maxScore}`]),
+        example: s && ex(s.kpis.filter(x => x.weight > 0).map(x => [esc(x.kpi), x.points === null ? 'pending' : x.points]), ['Score', `${s.score} / ${s.maxScore}`]),
       },
     ]],
     ['WIP', [

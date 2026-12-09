@@ -1,6 +1,6 @@
 // Report pages: Summary, Tailor detail, Supervisor KPI, Data checks and How it's calculated.
 // All numbers come from /api/report (and /api/checks), which already limits
-// PM and Supervisor logins to their own teams. SAM efficiency is on hold until the end of the app.
+// PM and Supervisor logins to their own teams. SAM efficiency is on Summary, Tailor detail and KPI.
 const Reports = (() => {
   const routes = ['summary', 'workers', 'kpi', 'checks', 'calc'];
   const checksCache = new Map();   // period -> data checks
@@ -115,7 +115,7 @@ const Reports = (() => {
     const wp = n => Math.round((w[n] || 0) * 100) + '%';
     $('kpiNote').innerHTML = `Weights from Dim_KPI Mark: ${Object.entries(w).map(([k, v]) => `${esc(k)} ${Math.round(v * 100)}%`).join(' · ')}. ` +
       'Tailors only. A score counts only the KPIs that have data, so each score is shown with the most it could reach. ' +
-      '<b>Attendance</b> waits for attendance data; <b>Line Efficiency</b> (SAM) is on hold. See How it\'s calculated for each formula.';
+      '<b>Attendance</b> waits for attendance data.' + ((w['Line Efficiency'] || 0) ? '' : ' <b>Line Efficiency</b> (SAM) is shown, but its weight in Dim_KPI Mark is 0%, so it adds no points.') + ' See How it\'s calculated for each formula.';
     const scored = ['Machine Utilisation', 'Attendance', 'Attrition Rate', 'Line Efficiency', 'Tailors Met Grade'].filter(n => (w[n] || 0) > 0 && list.some(r => kpiOf(r, n).points !== null));
     const colors = [css('--s1'), css('--s2'), css('--s3')];
     const maxScore = Math.max(0, ...list.map(r => r.maxScore));
@@ -127,7 +127,7 @@ const Reports = (() => {
     });
     const kc = (name, extra) => ({
       label: `${name} (${wp(name)})`, num: true,
-      html: r => { const x = kpiOf(r, name); if (x.onHold) return '<span class="pill muted">On hold</span>'; return x.value === null ? '<span class="pill muted">' + (name === 'Attendance' ? 'Pending' : '–') + '</span>' : `${pct(x.value * 100)}${extra ? extra(r) : ''} · <b>${x.points}</b>`; },
+      html: r => { const x = kpiOf(r, name); return x.value === null ? '<span class="pill muted">' + (name === 'Attendance' ? 'Pending' : '–') + '</span>' : `${pct(x.value * 100)}${extra ? extra(r) : ''} · <b>${x.points}</b>`; },
       text: r => { const x = kpiOf(r, name); return x.points === null ? '' : String(x.points); }, csv: r => kpiOf(r, name).points,
     });
     table($('tblKpi'), [
@@ -164,15 +164,15 @@ const Reports = (() => {
       sec('emps', 'Workers not in Dim_Employees', `Paid in ${esc(c.period ? c.period.label : 'this period')} but missing from Dim_Employees, so they have no unit, supervisor, PM or grade. Add them to the Master Data Sheet and upload it again.`, c.notInMaster.length) +
       sec('sup', 'Supervisor code missing', 'Employees in Dim_Employees whose Supervisor Emp ID is not in Dim_Supervisor. Their earnings have no PM.', c.missingSup.length) +
       sec('grade', 'Grade not found', 'Employees whose Grade Designation + GRADE has no SALARY in Dim_Grade. They show "No grade" in the grade check.', c.noGrade.length) +
-      sec('items', 'Item codes not in Dim_Part Code', `Item codes used in the ${esc(month)} piece-rate data that are missing from Dim_Part Code. Their earnings still count; WIP cannot place them in a process stage.`, c.items.length) +
+      sec('items', 'Item codes with no SAM', `Item codes used in the ${esc(month)} piece-rate data that are missing from Dim_Part Code or have a blank SAM there. Their earnings still count, but their pieces are left out of SAM efficiency (and WIP cannot place a missing code in a process stage). Fill in the SAM in the Master Data Sheet and upload it again.`, c.items.length) +
       '<p class="note small">Lots in the piece-rate data that are missing from the lot details are listed on the WIP page.</p>';
     const t = (id, cols, rows, name) => table($('ck-' + id), cols, rows, { reset: true, exportName: name, search: rows.length > 10 ? 'Search' : '', empty: 'Nothing to fix' });
     t('emps', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Designation', key: 'desig' }, { label: 'Days', key: 'days', num: true },
       { label: 'Earnings', key: 'earnings', num: true, text: r => money(r.earnings), csv: r => r.earnings }, { label: 'First entry', key: 'from' }, { label: 'Last entry', key: 'to' }], c.notInMaster, 'Workers not in Dim_Employees');
     t('sup', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Unit', key: 'unit' }, { label: 'Supervisor Emp ID', key: 'sup' }, { label: 'Status', key: 'status' }], c.missingSup, 'Supervisor code missing');
     t('grade', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Grade Designation', key: 'gradeDesig' }, { label: 'Grade', key: 'grade' }, { label: 'Unit', key: 'unit' }, { label: 'Status', key: 'status' }], c.noGrade, 'Grade not found');
-    t('items', [{ label: 'Item code', key: 'item' }, { label: 'Rows', key: 'rows', num: true }, { label: 'Pieces', key: 'pieces', num: true, text: r => int(r.pieces), csv: r => r.pieces },
-      { label: 'Amount', key: 'amount', num: true, text: r => money(r.amount), csv: r => r.amount }], c.items, 'Item codes not in Dim_Part Code');
+    t('items', [{ label: 'Item code', key: 'item' }, { label: 'Problem', key: 'issue' }, { label: 'Rows', key: 'rows', num: true }, { label: 'Pieces', key: 'pieces', num: true, text: r => int(r.pieces), csv: r => r.pieces },
+      { label: 'Amount', key: 'amount', num: true, text: r => money(r.amount), csv: r => r.amount }], c.items, 'Item codes with no SAM');
   }
 
   // ---------- summary ----------
@@ -184,6 +184,7 @@ const Reports = (() => {
     { label: 'Total earnings', key: 'total', num: true, text: r => money(r.total), csv: r => r.total },
     metCol,
     { label: 'Shortfall', key: 'shortfall', num: true, text: r => money(r.shortfall), csv: r => r.shortfall },
+    { label: 'SAM efficiency', key: 'eff', num: true, text: r => r.eff === null ? '–' : pct(r.eff), csv: r => r.eff },
   ];
 
   function drillPm(r) { if (r.pm) setFilter({ fPm: r.pm, fSup: '' }); }
@@ -191,13 +192,14 @@ const Reports = (() => {
 
   function drawSummary() {
     const f = filters(), all = rep.emps;
-    const tot = all.reduce((a, t) => ({ prod: a.prod + t.prod, staff: a.staff + t.staff, total: a.total + t.total, graded: a.graded + (t.met !== null), met: a.met + (t.met === true), short: a.short + (t.shortfall || 0) }),
-      { prod: 0, staff: 0, total: 0, graded: 0, met: 0, short: 0 });
+    const tot = all.reduce((a, t) => ({ prod: a.prod + t.prod, staff: a.staff + t.staff, total: a.total + t.total, graded: a.graded + (t.met !== null), met: a.met + (t.met === true), short: a.short + (t.shortfall || 0), earned: a.earned + t.earnedMin, avail: a.avail + t.availMin, noSam: a.noSam + t.samMissingPcs, pieces: a.pieces + t.pieces }),
+      { prod: 0, staff: 0, total: 0, graded: 0, met: 0, short: 0, earned: 0, avail: 0, noSam: 0, pieces: 0 });
     $('tiles').innerHTML = [
       ['Workers', int(all.length), `${rep.sups.length} supervisors · ${rep.pms.length} PMs`],
       ['Total earnings', money(tot.total), `Production ${money(tot.prod)} · Staff work ${money(tot.staff)}`],
       ['Met grade', tot.graded ? pct(tot.met / tot.graded * 100) : '–', `${int(tot.met)} of ${int(tot.graded)} with a grade`],
       ['Total shortfall', money(tot.short), 'Below minimum salary for the period'],
+      ['SAM efficiency', tot.avail ? pct(tot.earned / tot.avail * 100) : '–', tot.noSam ? `${pct(tot.noSam / tot.pieces * 100)} of pieces have no SAM` : 'Earned ÷ available minutes'],
     ].map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
 
     const pmName = f.pm ? (rep.meta.pms.find(p => p.code === f.pm) || {}).name : '';
@@ -284,6 +286,10 @@ const Reports = (() => {
         text: r => r.met === null ? 'No grade' : r.met ? 'Met' : 'Short', csv: r => r.met === null ? 'No grade' : r.met ? 'Met' : 'Shortfall ' + r.shortfall },
       { label: 'Days', key: 'days', num: true },
       { label: 'Pieces', key: 'pieces', num: true, text: r => int(r.pieces), csv: r => r.pieces },
+      { label: 'Earned min', key: 'earnedMin', num: true, text: r => int(r.earnedMin), csv: r => r.earnedMin },
+      { label: 'SAM efficiency', key: 'eff', num: true, html: r => (r.eff === null ? '–' : pct(r.eff)) + (r.samMissingPcs ? ` <span class="pill warn" title="${int(r.samMissingPcs)} pieces have no SAM and are left out">SAM missing</span>` : ''),
+        text: r => r.eff === null ? '–' : pct(r.eff), csv: r => r.eff },
+      { label: 'Pieces with no SAM', key: 'samMissingPcs', num: true, text: r => int(r.samMissingPcs), csv: r => r.samMissingPcs },
     ];
     table($('tblWorkers'), cols, rep.emps, {
       reset: true, search: 'Search code, name or supervisor', exportName: 'Tailor detail',
