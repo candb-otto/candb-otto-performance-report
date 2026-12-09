@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#0b2014">
   <link rel="icon" href="img/otto-logo.png">
   <link rel="stylesheet" href="cb-theme.css">
-  <link rel="stylesheet" href="app.css?v=20261209b">
-  <link rel="stylesheet" href="pr.css?v=20261209b">
+  <link rel="stylesheet" href="app.css?v=20261210a">
+  <link rel="stylesheet" href="pr.css?v=20261210a">
 </head>
 <body>
 
@@ -128,6 +128,18 @@
         <button class="nav-btn" data-route="workers" title="Tailor detail">
           <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Tailor detail</span>
         </button>
+        <button class="nav-btn" data-route="kpi" title="Supervisor KPI">
+          <svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg><span>Supervisor KPI</span>
+        </button>
+        <button class="nav-btn" data-route="wip" title="WIP by lot">
+          <svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg><span>WIP by lot</span>
+        </button>
+        <button class="nav-btn" data-route="checks" data-roles="admin uploader viewer" title="Data checks">
+          <svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><span>Data checks</span>
+        </button>
+        <button class="nav-btn" data-route="calc" title="How it's calculated">
+          <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/></svg><span>How it's calculated</span>
+        </button>
         <button class="nav-btn" data-route="upload" data-roles="admin uploader" title="Upload data">
           <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg><span>Upload data</span>
         </button>
@@ -151,10 +163,10 @@
         <div class="infobar hidden" id="repBar">
           <div class="filters">
             <label>Period<select id="fPeriod"></select></label>
-            <label>Unit<select id="fUnit"></select></label>
+            <label id="fUnitWrap">Unit<select id="fUnit"></select></label>
             <label id="fPmWrap">PM<select id="fPm"></select></label>
             <label id="fSupWrap">Supervisor<select id="fSup"></select></label>
-            <label>Worker type<select id="fWtype"></select></label>
+            <label id="fWtypeWrap">Worker type<select id="fWtype"></select></label>
             <button id="clearFilters" class="link" type="button">Clear</button>
           </div>
           <p class="note small" id="repNote"></p>
@@ -169,7 +181,7 @@
           <div class="tiles" id="homeTiles"></div>
           <div class="card soon-card">
             <h2>Reports</h2>
-            <p class="note" style="margin:0 0 10px">Open <b>Summary</b> for earnings and the grade check by PM and supervisor, or <b>Tailor detail</b> for each worker. Supervisor KPI, lot WIP, data checks and SAM efficiency come next.</p>
+            <p class="note" style="margin:0 0 10px"><b>Summary</b> – earnings and the grade check by PM and supervisor · <b>Tailor detail</b> – each worker · <b>Supervisor KPI</b> – scorecard · <b>WIP by lot</b> – where lots are stuck · <b>How it's calculated</b> – every formula. SAM efficiency comes at the end.</p>
             <button class="btn primary" type="button" data-route-link="summary">Open Summary</button>
           </div>
         </section>
@@ -197,6 +209,41 @@
           <div class="sec-title">Workers <small id="workersSub"></small></div>
           <div id="tblWorkers"></div>
         </section>
+
+        <!-- Supervisor KPI -->
+        <section class="view hidden" id="view-kpi">
+          <div class="card"><h2>KPI score by supervisor</h2><p class="note small">Each bar is the points earned on each KPI · click a bar to see that supervisor's tailors</p><div id="chKpi"></div></div>
+          <p class="note small" id="kpiNote"></p>
+          <div id="tblKpi"></div>
+        </section>
+
+        <!-- WIP by lot -->
+        <section class="view hidden" id="view-wip">
+          <div class="infobar">
+            <div class="filters">
+              <label>Lots from<select id="wFrom"></select></label>
+              <label>Lot type<select id="wType"><option value="">All</option><option value="sewing">Sewing lots</option><option value="ironing">Ironing (MEMO)</option></select></label>
+              <label>Status<select id="wStatus"><option value="started">Started, not complete</option><option value="open">All open (incl. not started)</option><option value="complete">Complete</option><option value="">All</option></select></label>
+              <label>Lot unit<select id="wUnit"></select></label>
+              <label>Stuck at stage<select id="wStage"></select></label>
+              <label>Search<input id="wSearch" placeholder="Lot or style"></label>
+            </div>
+            <p class="note small" id="wipNote"></p>
+          </div>
+          <div class="card"><h2>Where lots are stuck</h2><p class="note small">Lots whose earliest unfinished operation is at each process stage · click a bar to filter</p><div id="chWip"></div></div>
+          <div class="sec-title">Lots</div>
+          <div id="tblWip"></div>
+          <div id="wipMissingBlock" class="hidden">
+            <div class="sec-title">Lots not in the lot details <small>In the piece-rate data but missing from every Lots tab loaded; not counted in WIP</small></div>
+            <div id="tblWipMissing"></div>
+          </div>
+        </section>
+
+        <!-- Data checks (admin, uploader, viewer) -->
+        <section class="view hidden" id="view-checks"><div id="checksBody"></div></section>
+
+        <!-- How it's calculated -->
+        <section class="view hidden" id="view-calc"><div id="calcBody"></div></section>
 
         <!-- Upload data (admin, uploader) -->
         <section class="view hidden" id="view-upload">
@@ -274,9 +321,11 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=20261209b"></script>
-  <script src="upload.js?v=20261209b"></script>
-  <script src="charts.js?v=20261209b"></script>
-  <script src="reports.js?v=20261209b"></script>
+  <script src="app.js?v=20261210a"></script>
+  <script src="upload.js?v=20261210a"></script>
+  <script src="charts.js?v=20261210a"></script>
+  <script src="calc.js?v=20261210a"></script>
+  <script src="reports.js?v=20261210a"></script>
+  <script src="wip.js?v=20261210a"></script>
 </body>
 </html>

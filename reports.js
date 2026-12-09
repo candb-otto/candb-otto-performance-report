@@ -1,7 +1,9 @@
-// Report pages: Summary and Tailor detail. All numbers come from /api/report, which already limits
+// Report pages: Summary, Tailor detail, Supervisor KPI, Data checks and How it's calculated.
+// All numbers come from /api/report (and /api/checks), which already limits
 // PM and Supervisor logins to their own teams. SAM efficiency is on hold until the end of the app.
 const Reports = (() => {
-  const routes = ['summary', 'workers'];
+  const routes = ['summary', 'workers', 'kpi', 'checks', 'calc'];
+  const checksCache = new Map();   // period -> data checks
   let rep = null, route = 'summary', firstLoad = true, loading = null;
   const cache = new Map();   // query string -> report (cleared on reload)
 
@@ -20,8 +22,11 @@ const Reports = (() => {
   function show(r) {
     route = r;
     // PM logins see only their own PM; supervisor logins only their own team - hide filters that cannot change anything.
-    $('fPmWrap').classList.toggle('hidden', role() === 'pm' || role() === 'supervisor');
-    $('fSupWrap').classList.toggle('hidden', role() === 'supervisor');
+    $('fSupWrap').classList.toggle('hidden', role() === 'supervisor' || r === 'checks');
+    $('fPmWrap').classList.toggle('hidden', role() === 'pm' || role() === 'supervisor' || r === 'checks');
+    $('fUnitWrap').classList.toggle('hidden', r === 'checks');
+    $('fWtypeWrap').classList.toggle('hidden', ['kpi', 'checks'].includes(r));
+    $('clearFilters').classList.toggle('hidden', r === 'checks');
     if (rep) draw(); else load();
   }
 
@@ -95,8 +100,79 @@ const Reports = (() => {
 
   function draw() {
     if (!rep) return;
+    if (route === 'checks') return loadChecks();
     notes();
-    if (route === 'summary') drawSummary(); else drawWorkers();
+    if (route === 'summary') drawSummary();
+    else if (route === 'workers') drawWorkers();
+    else if (route === 'kpi') drawKpi();
+    else if (route === 'calc') renderCalcPage($('calcBody'), { rep, money, pct, int, esc, wip: typeof Wip !== 'undefined' ? Wip.example() : null });
+  }
+
+  // ---------- supervisor KPI ----------
+  const kpiOf = (r, name) => r.kpis.find(x => x.kpi === name);
+  function drawKpi() {
+    const w = rep.weights || {}, list = rep.kpi || [];
+    const wp = n => Math.round((w[n] || 0) * 100) + '%';
+    $('kpiNote').innerHTML = `Weights from Dim_KPI Mark: ${Object.entries(w).map(([k, v]) => `${esc(k)} ${Math.round(v * 100)}%`).join(' · ')}. ` +
+      'Tailors only. A score counts only the KPIs that have data, so each score is shown with the most it could reach. ' +
+      '<b>Attendance</b> waits for attendance data; <b>Line Efficiency</b> (SAM) is on hold. See How it\'s calculated for each formula.';
+    const scored = ['Machine Utilisation', 'Attendance', 'Attrition Rate', 'Line Efficiency', 'Tailors Met Grade'].filter(n => (w[n] || 0) > 0 && list.some(r => kpiOf(r, n).points !== null));
+    const colors = [css('--s1'), css('--s2'), css('--s3')];
+    const maxScore = Math.max(0, ...list.map(r => r.maxScore));
+    Charts.bars($('chKpi'), {
+      orient: 'h', rows: list, cat: r => r.supName, catLabel: 'Supervisor', max: maxScore || 100, fmt: v => v === null || v === undefined ? '–' : (+v).toFixed(1),
+      series: scored.map((n, i) => ({ label: `${n} (${wp(n)})`, color: colors[i % colors.length], value: r => kpiOf(r, n).points || 0 })),
+      tipExtra: r => [{ value: `${r.score} / ${r.maxScore}`, label: 'score' }, { value: r.unit, label: 'unit' }],
+      onClick: r => { go('workers'); setFilter({ fSup: r.sup, fWtype: 'Tailor' }); },
+    });
+    const kc = (name, extra) => ({
+      label: `${name} (${wp(name)})`, num: true,
+      html: r => { const x = kpiOf(r, name); if (x.onHold) return '<span class="pill muted">On hold</span>'; return x.value === null ? '<span class="pill muted">' + (name === 'Attendance' ? 'Pending' : '–') + '</span>' : `${pct(x.value * 100)}${extra ? extra(r) : ''} · <b>${x.points}</b>`; },
+      text: r => { const x = kpiOf(r, name); return x.points === null ? '' : String(x.points); }, csv: r => kpiOf(r, name).points,
+    });
+    table($('tblKpi'), [
+      { label: 'Supervisor', key: 'supName' },
+      { label: 'Unit', key: 'unit' },
+      { label: 'PM', key: 'pmName' },
+      { label: 'Tailors', key: 'workers', num: true },
+      { label: 'Machines', key: 'machines', num: true },
+      { label: 'Avg tailors/day', key: 'avgActive', num: true },
+      kc('Machine Utilisation'),
+      kc('Attendance'),
+      kc('Attrition Rate', r => ` <span class="note">(${r.left} left)</span>`),
+      kc('Line Efficiency'),
+      kc('Tailors Met Grade'),
+      { label: 'Score', key: 'score', num: true, html: r => `<b>${r.score}</b> <span class="note">/ ${r.maxScore}</span>`, csv: r => r.score },
+      { label: 'Max available', key: 'maxScore', num: true },
+    ], list, { reset: true, search: 'Search supervisor', exportName: 'Supervisor KPI', empty: 'No tailors in this selection' });
+  }
+
+  // ---------- data checks ----------
+  async function loadChecks() {
+    const period = $('fPeriod').value || (rep.period ? rep.period.key : '');
+    $('repNote').textContent = 'Loading checks…'; $('repNote').className = 'note small';
+    try {
+      if (!checksCache.has(period)) checksCache.set(period, await api('/api/checks' + (period ? '?period=' + encodeURIComponent(period) : '')));
+    } catch (err) { $('repNote').textContent = ''; return say(err.message, 'error'); }
+    if (route !== 'checks') return;
+    const c = checksCache.get(period);
+    $('repNote').textContent = c.hasMasters ? '' : 'Master Data Sheet is not uploaded yet.';
+    $('repNote').className = c.hasMasters ? 'note small' : 'status';
+    const month = c.period ? c.period.label.replace(/ \(.*\)$/, '') : '';
+    const sec = (id, title, note, n) => `<div class="card"><h2>${title} <span class="pill ${n ? 'bad' : 'good'}">${int(n)}</span></h2><p class="note">${note}</p><div id="ck-${id}"></div></div>`;
+    $('checksBody').innerHTML =
+      sec('emps', 'Workers not in Dim_Employees', `Paid in ${esc(c.period ? c.period.label : 'this period')} but missing from Dim_Employees, so they have no unit, supervisor, PM or grade. Add them to the Master Data Sheet and upload it again.`, c.notInMaster.length) +
+      sec('sup', 'Supervisor code missing', 'Employees in Dim_Employees whose Supervisor Emp ID is not in Dim_Supervisor. Their earnings have no PM.', c.missingSup.length) +
+      sec('grade', 'Grade not found', 'Employees whose Grade Designation + GRADE has no SALARY in Dim_Grade. They show "No grade" in the grade check.', c.noGrade.length) +
+      sec('items', 'Item codes not in Dim_Part Code', `Item codes used in the ${esc(month)} piece-rate data that are missing from Dim_Part Code. Their earnings still count; WIP cannot place them in a process stage.`, c.items.length) +
+      '<p class="note small">Lots in the piece-rate data that are missing from the lot details are listed on the WIP page.</p>';
+    const t = (id, cols, rows, name) => table($('ck-' + id), cols, rows, { reset: true, exportName: name, search: rows.length > 10 ? 'Search' : '', empty: 'Nothing to fix' });
+    t('emps', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Designation', key: 'desig' }, { label: 'Days', key: 'days', num: true },
+      { label: 'Earnings', key: 'earnings', num: true, text: r => money(r.earnings), csv: r => r.earnings }, { label: 'First entry', key: 'from' }, { label: 'Last entry', key: 'to' }], c.notInMaster, 'Workers not in Dim_Employees');
+    t('sup', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Unit', key: 'unit' }, { label: 'Supervisor Emp ID', key: 'sup' }, { label: 'Status', key: 'status' }], c.missingSup, 'Supervisor code missing');
+    t('grade', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Grade Designation', key: 'gradeDesig' }, { label: 'Grade', key: 'grade' }, { label: 'Unit', key: 'unit' }, { label: 'Status', key: 'status' }], c.noGrade, 'Grade not found');
+    t('items', [{ label: 'Item code', key: 'item' }, { label: 'Rows', key: 'rows', num: true }, { label: 'Pieces', key: 'pieces', num: true, text: r => int(r.pieces), csv: r => r.pieces },
+      { label: 'Amount', key: 'amount', num: true, text: r => money(r.amount), csv: r => r.amount }], c.items, 'Item codes not in Dim_Part Code');
   }
 
   // ---------- summary ----------
@@ -218,5 +294,5 @@ const Reports = (() => {
     });
   }
 
-  return { routes, show, periodLabel: () => (rep && rep.period ? rep.period.label : ''), reset: () => { cache.clear(); rep = null; firstLoad = true; } };
+  return { routes, show, periodLabel: () => (rep && rep.period ? rep.period.label : ''), reset: () => { cache.clear(); checksCache.clear(); rep = null; firstLoad = true; } };
 })();

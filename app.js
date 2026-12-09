@@ -53,8 +53,8 @@ function say(msg, kind) {
 }
 
 // ---------- routing ----------
-const TITLES = { home: 'Home', summary: 'Summary', workers: 'Tailor Detail', upload: 'Upload Data', users: 'Users', password: 'Change Password' };
-const ROUTE_ROLES = { upload: ['admin', 'uploader'], users: ['admin'] };
+const TITLES = { home: 'Home', summary: 'Summary', workers: 'Tailor Detail', kpi: 'Supervisor KPI Scorecard', wip: 'WIP by Lot and Process Stage', checks: 'Data Checks', calc: "How It's Calculated", upload: 'Upload Data', users: 'Users', password: 'Change Password' };
+const ROUTE_ROLES = { upload: ['admin', 'uploader'], users: ['admin'], checks: ['admin', 'uploader', 'viewer'] };
 
 function go(route) { if (location.hash !== '#/' + route) location.hash = '#/' + route; else render(); }
 const currentRoute = () => (location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
@@ -91,6 +91,7 @@ function render() {
   const isReport = typeof Reports !== 'undefined' && Reports.routes.includes(route);
   $('repBar').classList.toggle('hidden', !isReport);
   if (isReport) Reports.show(route);
+  if (route === 'wip' && typeof Wip !== 'undefined') Wip.show();
 }
 window.addEventListener('hashchange', render);
 
@@ -104,6 +105,7 @@ function endSession(msg, kind = 'error') {
   store(TOKEN_KEY, null);
   state.user = null;
   if (typeof Reports !== 'undefined') Reports.reset();
+  if (typeof Wip !== 'undefined') Wip.reset();
   if (location.hash) history.replaceState(null, '', location.pathname);
   render();
   if (msg) say(msg, kind);

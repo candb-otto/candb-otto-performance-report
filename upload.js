@@ -341,6 +341,7 @@ const Upload = (() => {
         f.ok = false;   // not again
         done++;
         if (typeof Reports !== 'undefined') Reports.reset();   // reports read the new data next time
+        if (typeof Wip !== 'undefined') Wip.reset();
       } catch (e) {
         failed++;
         f.state = st.innerHTML = `<span class="pill bad">Failed</span> ${esc(e.message)}`;
