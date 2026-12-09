@@ -58,7 +58,7 @@ const Upload = (() => {
       const isCsv = /\.csv$/i.test(file.name);
       const wb = XLSX.read(buf, { type: 'array', raw: isCsv, cellDates: false });
       const masterTabs = wb.SheetNames.filter(x => MASTER_TABS.includes(x));
-      if (masterTabs.length >= 3) return readMaster(wb, res, err, warn, info);
+      if (masterTabs.length) return readMaster(wb, masterTabs, res, err, warn, info);
       const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true });
       for (let i = 0; i < Math.min(20, aoa.length); i++) {
         const h = aoa[i].map(s);
@@ -210,12 +210,56 @@ const Upload = (() => {
     if (!res.rowsTotal && res.ok) res.msgs.push(['warn', 'No rows to store. Uploading will clear the dates this file covers.']);
   }
 
-  function readMaster(wb, res, err, warn, info) {
+  // Columns the reports read from each master sheet (by heading). A sheet without them would break the reports.
+  const MASTER_NEEDS = {
+    'Dim_Employees': ['EMP CODE', 'EMP NAME', 'GRADE', 'Supervisor Emp ID', 'Unit', 'Grade Designation', 'Status'],
+    'Dim_Supervisor': ['Emp Code', 'Emp Name', 'Unit', 'PM Emp ID', 'NO of Machines'],
+    'Dim_PM': ['Emp ID', 'Name', 'Unit'],
+    'Dim_Grade': ['Designation', 'Grade', 'SALARY'],
+    'Dim_KPI Mark': ['KPI', 'Mark - Supervisor'],
+    'Fact_Left': ['EMP CODE', 'EMP NAME', 'DOL'],
+    'Dim_Part Code': ['ITEM CODE', 'SAM'],
+  };
+  const GRADE_DESIG_MAP = { 'Sew Ironers': 'Ironers' };   // same as the report engine
+
+  // Warn (before anything is sent) when the new sheets differ from the stored ones in ways that change the reports.
+  async function compareStored(res, warn) {
+    const byName = t => res.sheets.find(x => x.name === t);
+    const stored = {};
+    const fetchTab = async t => { if (!(t in stored)) { try { stored[t] = await api('/api/masters?tab=' + encodeURIComponent(t)); } catch { stored[t] = null; } } return stored[t]; };
+    for (const sh of res.sheets) {
+      const old = await fetchTab(sh.name);
+      if (!old || !old.header) continue;
+      const gone = old.header.filter(h => !sh.header.includes(h)), added = sh.header.filter(h => !old.header.includes(h));
+      if (gone.length || added.length) warn(`${sh.name} headings differ from the stored sheet.${gone.length ? ` Not in the file: ${gone.join(', ')}.` : ''}${added.length ? ` New: ${added.join(', ')}.` : ''}`);
+      if (old.rows && Math.abs(sh.rows - old.rows.length) > Math.max(20, old.rows.length * 0.2)) warn(`${sh.name}: ${sh.rows} rows in the file, ${old.rows.length} stored now. Check this is the full list.`);
+    }
+    const emp = byName('Dim_Employees');
+    if (!emp) return;
+    const g = byName('Dim_Grade') || (await fetchTab('Dim_Grade')) && { header: stored['Dim_Grade'].header, data: stored['Dim_Grade'].rows.map(r => r.values) };
+    if (!g || !g.header) return;
+    const gi = k => g.header.indexOf(k), ei = k => emp.header.indexOf(k);
+    if (gi('Designation') < 0 || gi('Grade') < 0 || ei('Grade Designation') < 0 || ei('GRADE') < 0) return;
+    const keys = new Set(g.data.map(r => `${s(r[gi('Designation')])}|${s(r[gi('Grade')]).toUpperCase()}`));
+    const desigs = [...new Set(g.data.map(r => s(r[gi('Designation')])))];
+    const miss = {};
+    let n = 0;
+    for (const r of emp.data) {
+      const d = s(r[ei('Grade Designation')]);
+      if (ei('Status') >= 0 && /left/i.test(s(r[ei('Status')]))) continue;
+      if (!keys.has(`${GRADE_DESIG_MAP[d] || d}|${s(r[ei('GRADE')]).toUpperCase()}`)) { n++; miss[d] = (miss[d] || 0) + 1; }
+    }
+    if (n) {
+      const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, c]) => `"${d}" ${c}`).join(', ');
+      warn(`${n} active employees have a Grade Designation + GRADE with no salary in Dim_Grade, so they get no minimum salary (no met grade, no shortfall). Dim_Grade designations: ${desigs.join(', ')}. Not matched: ${top}.`);
+    }
+  }
+
+  // A master file may hold all the master sheets or only some; only the sheets in the file are replaced.
+  async function readMaster(wb, present, res, err, warn, info) {
     res.type = 'master';
-    const missing = MASTER_TABS.filter(t => !wb.SheetNames.includes(t));
-    if (missing.length) { err(`Sheets missing: ${missing.join(', ')}. All master sheets are replaced together.`); return res; }
     res.sheets = [];
-    for (const t of MASTER_TABS) {
+    for (const t of MASTER_TABS.filter(x => present.includes(x))) {
       const aoa = XLSX.utils.sheet_to_json(wb.Sheets[t], { header: 1, defval: '', raw: true });
       let header = (aoa[0] || []).map(s);
       while (header.length && !header[header.length - 1]) header.pop();
@@ -229,12 +273,20 @@ const Upload = (() => {
       }));
       res.sheets.push({ name: t, header, rows: rows.length, data: rows });
     }
+    for (const sh of res.sheets) {
+      const lack = (MASTER_NEEDS[sh.name] || []).filter(c => !sh.header.includes(c));
+      if (lack.length) err(`${sh.name} is missing column${lack.length > 1 ? 's' : ''} ${lack.map(c => `"${c}"`).join(', ')}. The reports read ${lack.length > 1 ? 'these columns' : 'this column'} by name, so rename the heading in the file to match.`);
+    }
+    await compareStored(res, warn);
     res.rowsTotal = res.sheets.reduce((a, x) => a + x.rows, 0);
-    res.covers = `${res.sheets.length} lists`;
+    res.covers = `${res.sheets.length} list${res.sheets.length > 1 ? 's' : ''}`;
     const extra = wb.SheetNames.filter(x => !MASTER_TABS.includes(x));
     if (extra.length) info(`Not stored (not used by the reports): ${extra.join(', ')}`);
     info(res.sheets.map(x => `${x.name} ${x.rows}`).join(' · '));
-    info('Each master sheet replaces the stored one completely. Columns are kept exactly as in the file.');
+    const kept = MASTER_TABS.filter(t => !present.includes(t));
+    info(kept.length
+      ? `Only ${present.length === 1 ? 'this sheet is' : 'these sheets are'} replaced: ${res.sheets.map(x => x.name).join(', ')}. The other master sheets stay as they are.`
+      : 'Each master sheet replaces the stored one completely. Columns are kept exactly as in the file.');
     if (!res.msgs.some(m => m[0] === 'err')) res.ok = true;
     return res;
   }
