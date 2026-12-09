@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#0b2014">
   <link rel="icon" href="img/otto-logo.png">
   <link rel="stylesheet" href="cb-theme.css">
-  <link rel="stylesheet" href="app.css?v=20261210a">
-  <link rel="stylesheet" href="pr.css?v=20261210a">
+  <link rel="stylesheet" href="app.css?v=20261210b">
+  <link rel="stylesheet" href="pr.css?v=20261210b">
 </head>
 <body>
 
@@ -268,6 +268,14 @@
           <div class="cell-meter hidden" id="cellMeter"><div class="bar"><i id="cellBar"></i></div><span id="cellText"></span></div>
           <div id="dataStatus"></div>
 
+          <div id="archiveBlock" class="hidden">
+            <div class="sec-title">Archive <small>Admin only · move old months out when the main sheet fills up</small></div>
+            <div class="cell-meter" id="arcMainMeter"><b class="meter-label">Main sheet</b><div class="bar"><i id="arcMainBar"></i></div><span id="arcMainText"></span></div>
+            <div class="cell-meter hidden" id="arcBookMeter"><b class="meter-label">Archive sheet</b><div class="bar"><i id="arcBookBar"></i></div><span id="arcBookText"></span></div>
+            <p class="note small" id="archiveNote"></p>
+            <div id="archiveTbl"></div>
+          </div>
+
           <div class="sec-title">Upload history <small>Last 200 uploads</small></div>
           <div id="historyTbl"></div>
         </section>
@@ -321,11 +329,12 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=20261210a"></script>
-  <script src="upload.js?v=20261210a"></script>
-  <script src="charts.js?v=20261210a"></script>
-  <script src="calc.js?v=20261210a"></script>
-  <script src="reports.js?v=20261210a"></script>
-  <script src="wip.js?v=20261210a"></script>
+  <script src="app.js?v=20261210b"></script>
+  <script src="upload.js?v=20261210b"></script>
+  <script src="charts.js?v=20261210b"></script>
+  <script src="calc.js?v=20261210b"></script>
+  <script src="reports.js?v=20261210b"></script>
+  <script src="wip.js?v=20261210b"></script>
+  <script src="archive.js?v=20261210b"></script>
 </body>
 </html>

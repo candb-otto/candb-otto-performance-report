@@ -42,3 +42,4 @@ table.clickable tbody tr:hover td { background: var(--brand-soft); }
 .side-powered img { width: 120px; max-width: 100%; mix-blend-mode: multiply; }
 #sidebar.collapsed .side-powered span { display: none; }
 #sidebar.collapsed .side-powered { padding: 10px 0 4px; }
+.cell-meter .meter-label { min-width: 96px; color: var(--ink); font-weight: 600; }

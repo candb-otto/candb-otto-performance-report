@@ -245,6 +245,7 @@ const Upload = (() => {
     try {
       const [d, h] = await Promise.all([api('/api/data-status'), api('/api/uploads')]);
       drawStatus(d);
+      if (typeof Archive !== 'undefined') Archive.load();
       table($('historyTbl'), [
         { label: 'When', html: r => esc(when(r.at)) },
         { label: 'File', key: 'file' },

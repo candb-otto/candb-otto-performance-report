@@ -266,6 +266,7 @@ async function loadHome() {
       tile('Lot rows', lots, span(lots) + upd(lots)) +
       `<div class="tile"><div class="k">Master data</div><div class="v">${mas.rows ? int(d.tabs.filter(x => x.type === 'master').length) + ' lists' : '–'}</div><div class="s">${mas.last ? 'Updated ' + when(mas.last.at) : 'Not loaded yet'}</div></div>` +
       `<div class="tile"><div class="k">Employees seen</div><div class="v">${int(d.employees)}</div><div class="s">From piece-rate and direct files</div></div>`;
+    if (u.role === 'admin' && d.cells >= d.cellWarn) say(`The Google Sheet is ${Math.round(d.cells / d.cellLimit * 100)}% full. Move the oldest months to the archive (Upload data → Archive).`);
   } catch (err) { $('homeTiles').innerHTML = ''; say(err.message, 'error'); }
 }
 
