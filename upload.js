@@ -269,7 +269,7 @@ const Upload = (() => {
       while (header.length && !header[header.length - 1]) header.pop();
       header = header.map((h, i) => { if (h) return h; warn(`${t}: column ${i + 1} has no heading; it is stored as "Column ${i + 1}".`); return `Column ${i + 1}`; });
       if (!header.length) { err(`${t} has no column headings in row 1.`); continue; }
-      const dateCol = header.map(h => /(^|\W)(DOJ|DOL|D O J|DATE)(\W|$)/i.test(h));
+      const dateCol = header.map(h => /(^|\W)(DOJ|DOL|D O J|DATE|EFFECTIVE)(\W|$)/i.test(h));
       const rows = aoa.slice(1).filter(r => r.some(v => s(v) !== '')).map(r => header.map((h, i) => {
         const v = r[i];
         if (dateCol[i] && typeof v === 'number') return toIso(v) || v;

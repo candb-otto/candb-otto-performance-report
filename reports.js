@@ -309,7 +309,8 @@ const Reports = (() => {
     $('checksBody').innerHTML =
       sec('emps', 'Workers not in Dim_Employees', `Paid in ${esc(c.period ? c.period.label : 'this period')} but missing from Dim_Employees, so they have no unit, supervisor, PM or grade. Add them on the Masters page (Dim_Employees).`, c.notInMaster.length) +
       sec('sup', 'Supervisor code missing', 'Employees in Dim_Employees whose Supervisor Emp ID is not in Dim_Supervisor. Their earnings have no PM.', c.missingSup.length) +
-      sec('grade', 'Grade not found', 'Employees whose Grade Designation + GRADE has no SALARY in Dim_Grade. They show "No grade" in the grade check.', c.noGrade.length) +
+      sec('grade', 'Grade not found', 'Employees whose Grade Designation + GRADE has no SALARY in Dim_Grade. They show "No grade" in the grade check. Long HR names count by their wording: TAILOR = Tailors, IRON = Ironers; grade T = TRAINING.', c.noGrade.length) +
+      sec('gradeRows', 'Dim_Grade rows not used', 'Salary rows with no SALARY, or an Effective From that is not a date (use dd/mm/yyyy). Fix them on the Masters page (Dim_Grade).', (c.badGrades || []).length) +
       sec('items', 'Item codes with no SAM', `Item codes used in the ${esc(month)} piece-rate data that are missing from Dim_Part Code or have a blank SAM there. Their earnings still count, but their pieces are left out of SAM efficiency (and WIP cannot place a missing code in a process stage). Fill in the SAM on the Masters page (Dim_Part Code).`, c.items.length) +
       '<p class="note small">Lots in the piece-rate data that are missing from the lot details are listed on the WIP page.</p>';
     const t = (id, cols, rows, name) => table($('ck-' + id), cols, rows, { reset: true, exportName: name, search: rows.length > 10 ? 'Search' : '', empty: 'Nothing to fix' });
@@ -317,6 +318,7 @@ const Reports = (() => {
       { label: 'Earnings', key: 'earnings', num: true, text: r => money(r.earnings), csv: r => r.earnings }, { label: 'First entry', key: 'from' }, { label: 'Last entry', key: 'to' }], c.notInMaster, 'Workers not in Dim_Employees');
     t('sup', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Unit', key: 'unit' }, { label: 'Supervisor Emp ID', key: 'sup' }, { label: 'Status', key: 'status' }], c.missingSup, 'Supervisor code missing');
     t('grade', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Grade Designation', key: 'gradeDesig' }, { label: 'Grade', key: 'grade' }, { label: 'Unit', key: 'unit' }, { label: 'Status', key: 'status' }], c.noGrade, 'Grade not found');
+    t('gradeRows', [{ label: 'Designation', key: 'designation' }, { label: 'Grade', key: 'grade' }, { label: 'SALARY', key: 'salary' }, { label: 'Effective From', key: 'from' }, { label: 'Problem', key: 'why' }], c.badGrades || [], 'Dim_Grade rows not used');
     t('items', [{ label: 'Item code', key: 'item' }, { label: 'Problem', key: 'issue' }, { label: 'Rows', key: 'rows', num: true }, { label: 'Pieces', key: 'pieces', num: true, text: r => int(r.pieces), csv: r => r.pieces },
       { label: 'Amount', key: 'amount', num: true, text: r => money(r.amount), csv: r => r.amount }], c.items, 'Item codes with no SAM');
   }

@@ -51,9 +51,9 @@ function renderCalcPage(el, ctx) {
       {
         id: 'minsal', title: 'Minimum salary for the period',
         what: "The salary the worker's grade expects, scaled to the length of the period.",
-        formula: 'Minimum salary = SALARY × (days in period ÷ days in month)\n\nSALARY = Dim_Grade[Designation = Grade Designation,\n                  Grade = GRADE]',
-        src: ['Dim_Employees: GRADE, Grade Designation', 'Dim_Grade: SALARY'],
-        rules: ['Pre .SALARY is not used.', 'Sew Ironers use the Ironers salary.', 'Full month = full SALARY; 1–15 = 15 ÷ days in month; 16–end = remaining days ÷ days in month.', 'If only some days of the period are uploaded, the minimum is still for the whole period, so shortfalls look bigger until all days are in.'],
+        formula: 'Minimum salary = SALARY × (days in period ÷ days in month)\n\nSALARY = Dim_Grade[Designation = Grade Designation,\n                  Grade = GRADE,\n                  latest Effective From on or before the day]',
+        src: ['Dim_Employees: GRADE, Grade Designation', 'Dim_Grade: SALARY, Effective From'],
+        rules: ['A salary change is a new Dim_Grade row with a later Effective From. Each day uses the salary in force that day, so a change in the middle of a period is split by days (the Monthly SALARY below is then the average).', 'Blank Effective From = from the start. Before the first Effective From date, the earliest row is used.', 'Grade Designation is matched by its wording: any name with TAILOR uses Tailors, any with IRON uses Ironers (Sew Ironers, Pocket Ironing, …). GRADE T uses TRAINING.', 'Full month = full SALARY; 1–15 = 15 ÷ days in month; 16–end = remaining days ÷ days in month.', 'If only some days of the period are uploaded, the minimum is still for the whole period, so shortfalls look bigger until all days are in.'],
         example: t && t.minSalary !== null && ex([['Worker', who], ['Grade', `${esc(t.gradeDesig)} ${esc(t.grade)}`], ['Monthly SALARY', money(t.minSalary / prorate)], ['Period factor', period.key === 'custom' ? `Σ days in each month ÷ days in that month = ${prorate.toFixed(3)}` : `${period.days} ÷ ${period.monthDays} = ${prorate.toFixed(3)}`]], ['Minimum salary', money(t.minSalary)]),
       },
       {

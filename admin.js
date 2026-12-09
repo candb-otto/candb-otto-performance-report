@@ -28,12 +28,24 @@ const Masters = (() => {
     table($('mTable'), cols, cur.rows, { reset, search: `Search ${cur.tab}`, exportName: cur.tab, onClick: openForm, empty: 'No rows yet' });
   }
 
+  // A date as the sheet shows it (dd/mm/yyyy, en_GB) or YYYY-MM-DD -> YYYY-MM-DD for a date box; anything else -> ''.
+  function isoDay(v) {
+    const t = String(v ?? '').trim();
+    let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+  }
+
   function openForm(r) {
     editing = r ? { row: r.row, orig: r.values } : { row: null, orig: null };
     const vals = r ? r.values : cur.header.map(() => '');
     const lists = cur.header.map((h, i) => [...new Set(cur.rows.map(x => show_(x.values[i])).filter(Boolean))].slice(0, 300));
     $('mForm').innerHTML = `<h2>${r ? `Edit row ${r.row}` : 'Add a row'} · ${esc(cur.tab)}</h2>
-      <div class="form-grid">${cur.header.map((h, i) => `<label>${esc(h)}<input data-i="${i}" value="${esc(show_(vals[i]))}" list="ml-${i}" autocomplete="off"><datalist id="ml-${i}">${lists[i].map(v => `<option value="${esc(v)}">`).join('')}</datalist></label>`).join('')}</div>
+      <div class="form-grid">${cur.header.map((h, i) => /^effective from$/i.test(h)
+        ? `<label>${esc(h)}<input data-i="${i}" type="date" value="${esc(isoDay(vals[i]))}"><span class="note small">Blank = from the start</span></label>`
+        : `<label>${esc(h)}<input data-i="${i}" value="${esc(show_(vals[i]))}" list="ml-${i}" autocomplete="off"><datalist id="ml-${i}">${lists[i].map(v => `<option value="${esc(v)}">`).join('')}</datalist></label>`).join('')}</div>
+      ${cur.tab === 'Dim_Grade' ? '<p class="note small">A salary change is a new row with the same Designation and Grade and a later Effective From. Keep the old row: earlier periods still use it.</p>' : ''}
       <div class="form-actions">
         <button class="btn primary" type="button" id="mSave">${r ? 'Save changes' : 'Add row'}</button>
         <button class="btn" type="button" id="mCancel">Cancel</button>
