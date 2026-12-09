@@ -220,7 +220,11 @@ const Upload = (() => {
     'Fact_Left': ['EMP CODE', 'EMP NAME', 'DOL'],
     'Dim_Part Code': ['ITEM CODE', 'SAM'],
   };
-  const GRADE_DESIG_MAP = { 'Sew Ironers': 'Ironers' };   // same as the report engine
+  // Same rules as the report engine (report-engine.js gradeDesigOf / salaryOf).
+  const GRADE_DESIG_MAP = { 'Sew Ironers': 'Ironers' }, GRADE_ALIAS = { T: 'TRAINING' };
+  const squash = v => s(v).replace(/\s+/g, ' ');
+  const gradeDesigOf = d => { const t = squash(d); return GRADE_DESIG_MAP[t] || (/IRON/i.test(t) ? 'Ironers' : /TAILOR/i.test(t) ? 'Tailors' : t); };
+  const gradeKey = (d, g) => `${squash(d).toUpperCase()}|${squash(g).toUpperCase()}`;
 
   // Warn (before anything is sent) when the new sheets differ from the stored ones in ways that change the reports.
   async function compareStored(res, warn) {
@@ -240,18 +244,18 @@ const Upload = (() => {
     if (!g || !g.header) return;
     const gi = k => g.header.indexOf(k), ei = k => emp.header.indexOf(k);
     if (gi('Designation') < 0 || gi('Grade') < 0 || ei('Grade Designation') < 0 || ei('GRADE') < 0) return;
-    const keys = new Set(g.data.map(r => `${s(r[gi('Designation')])}|${s(r[gi('Grade')]).toUpperCase()}`));
+    const keys = new Set(g.data.map(r => gradeKey(r[gi('Designation')], r[gi('Grade')])));
     const desigs = [...new Set(g.data.map(r => s(r[gi('Designation')])))];
     const miss = {};
     let n = 0;
     for (const r of emp.data) {
-      const d = s(r[ei('Grade Designation')]);
       if (ei('Status') >= 0 && /left/i.test(s(r[ei('Status')]))) continue;
-      if (!keys.has(`${GRADE_DESIG_MAP[d] || d}|${s(r[ei('GRADE')]).toUpperCase()}`)) { n++; miss[d] = (miss[d] || 0) + 1; }
+      const d = gradeDesigOf(r[ei('Grade Designation')]), gr = squash(r[ei('GRADE')]).toUpperCase();
+      if (!keys.has(gradeKey(d, gr)) && !(GRADE_ALIAS[gr] && keys.has(gradeKey(d, GRADE_ALIAS[gr])))) { n++; const k = `${d} ${gr}`; miss[k] = (miss[k] || 0) + 1; }
     }
     if (n) {
       const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, c]) => `"${d}" ${c}`).join(', ');
-      warn(`${n} active employees have a Grade Designation + GRADE with no salary in Dim_Grade, so they get no minimum salary (no met grade, no shortfall). Dim_Grade designations: ${desigs.join(', ')}. Not matched: ${top}.`);
+      warn(`${n} active employees have no salary row in Dim_Grade for their designation and grade, so they get no minimum salary (no met grade, no shortfall). Dim_Grade designations: ${desigs.join(', ')}. Not matched: ${top}. Add the missing rows on the Masters page if they should have one.`);
     }
   }
 
