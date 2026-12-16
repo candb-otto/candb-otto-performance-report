@@ -370,6 +370,42 @@ const Upload = (() => {
     $('clearFilesBtn').disabled = busy;
   }
 
+  // Several piece-rate files (e.g. one per day) go up as ONE upload: each upload rewrites the whole month tab in the
+  // Google Sheet, so 30 daily files sent one by one hit Google's per-minute limit. Files are taken oldest date first;
+  // when two files hold the same date, the later file's rows for that date are kept (as uploading it again would do).
+  function combinePcs(list) {
+    const pcs = list.filter(f => f.ok && f.type === 'pcs');
+    if (pcs.length < 2) return list;
+    const first = f => (f.months[0] && f.months[0].dates[0]) || '';
+    pcs.sort((a, b) => first(a).localeCompare(first(b)) || a.name.localeCompare(b.name));
+    const byMonth = new Map(), owner = new Map(), emps = new Map(), msgs = [];
+    for (const f of pcs) {
+      const mine = new Set(f.months.flatMap(m => m.dates));
+      const taken = [...mine].filter(d => owner.has(d));
+      if (taken.length) {
+        msgs.push(['warn', `${f.name} repeats ${taken.length === 1 ? dmy(taken[0]) : taken.length + ' dates'} already in ${owner.get(taken[0])}; the rows from ${f.name} are used for ${taken.length === 1 ? 'that date' : 'those dates'}.`]);
+        for (const [ym, m] of byMonth) m.data = m.data.filter(r => !mine.has(r[0]));
+      }
+      for (const m of f.months) {
+        const t = byMonth.get(m.month) || { dates: new Set(), data: [] };
+        m.dates.forEach(d => { t.dates.add(d); owner.set(d, f.name); });
+        t.data.push(...m.data);
+        byMonth.set(m.month, t);
+      }
+      for (const e of f.employees) { const cur = emps.get(e.code); if (!cur || e.seen >= cur.seen) emps.set(e.code, e); }
+      f.msgs.filter(m => m[0] === 'warn').forEach(([k, m]) => msgs.push([k, `${f.name}: ${m}`]));
+    }
+    const res = { name: `${pcs.length} piece-rate files`, size: 0, type: 'pcs', ok: false, msgs: [], months: [], employees: [], rowsTotal: 0, covers: '', parts: pcs.map(f => f.name) };
+    const all = [...byMonth.values()].flatMap(t => [...t.dates]).sort();
+    const missing = all.length ? datesBetween(all[0], all[all.length - 1]).filter(d => !all.includes(d)) : [];
+    res.msgs.push(['info', `Sent together as one upload (much faster than one by one): ${pcs.map(f => f.name).join(', ')}`]);
+    if (missing.length) res.msgs.push(['warn', `No file for ${missing.length > 5 ? missing.length + ' dates' : missing.map(dmy).join(', ')} between the first and last date. Nothing is changed for ${missing.length === 1 ? 'that date' : 'those dates'}.`]);
+    res.msgs.push(...msgs);
+    finishMonths(res, new Map([...byMonth].map(([ym, t]) => [ym, t.data])), all, emps);
+    res.msgs.push(['info', `${int(res.rowsTotal)} entries · ${res.employees.length} employees`]);
+    return [res, ...list.filter(f => !pcs.includes(f))];
+  }
+
   async function pick(list) {
     if (busy) return;
     const chosen = [...list];
@@ -380,6 +416,7 @@ const Upload = (() => {
       files = [];
       for (const f of chosen) files.push(await check(f));
       if (files.some(f => f.type === 'master') && state.user.role !== 'admin') files.filter(f => f.type === 'master').forEach(f => { f.ok = false; f.msgs.unshift(['err', 'Only an admin can upload master data.']); });
+      files = combinePcs(files);
       say('');
     } catch (e) { say(e.message, 'error'); }
     drawFiles();
