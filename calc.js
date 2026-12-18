@@ -11,7 +11,7 @@ function renderCalcPage(el, ctx) {
   // Worked-example subjects from the current selection.
   const t = rep.emps.find(e => e.met !== null && e.staff > 0) || rep.emps.find(e => e.met !== null) || rep.emps[0];
   const s = (rep.kpi || []).find(x => x.machines > 0) || (rep.kpi || [])[0];
-  const k = (row, name) => row.kpis.find(x => x.kpi === name);
+  const k = (row, name) => row.kpis.find(x => x.kpi === name) || { value: null, points: null };   // a KPI missing from the data shows –
   const shift = rep.shiftMinutes || 480;
   const te = rep.emps.find(e => e.wtype === 'Tailor' && e.eff !== null && !e.samMissingPcs && e.earnedMin > 0) || rep.emps.find(e => e.eff !== null);
   const lot = wip && wip.lot, op = wip && wip.op;
@@ -43,7 +43,7 @@ function renderCalcPage(el, ctx) {
         what: 'What the worker earned in the period.',
         formula: 'Total earnings = Production + Staff work',
         src: ['Calculated'],
-        rules: ["Supervisor, PM and unit totals are the sum of their workers' totals."],
+        rules: ["Supervisor, PM and unit totals are the sum of their workers' totals.", 'Earnings per worker (Summary tile) = Total earnings ÷ number of workers in the selection.'],
         example: t && ex([['Production', money(t.prod)], ['+ Staff work', money(t.staff)]], ['Total earnings', money(t.total)]),
       },
     ]],
@@ -54,14 +54,14 @@ function renderCalcPage(el, ctx) {
         formula: 'Minimum salary = SALARY × (days in period ÷ days in month)\n\nSALARY = Dim_Grade[Grade = GRADE,\n                  latest Effective From on or before the day]',
         src: ['Dim_Employees: GRADE', 'Dim_Grade: Grade, SALARY, Effective From'],
         rules: ['A salary change is a new Dim_Grade row with a later Effective From. Each day uses the salary in force that day, so a change in the middle of a period is split by days (the Monthly SALARY below is then the average).', 'Blank Effective From = from the start. Before the first Effective From date, the earliest row is used.', 'The salary follows the GRADE only (A+, A, B, C, …): every worker with the same GRADE has the same minimum, whatever their designation. GRADE must match the Dim_Grade Grade exactly (case and extra spaces ignored). Designation and Rev Grade in Dim_Grade are not used.', 'If two Dim_Grade rows have the same Grade and Effective From but different salaries, the first row is used and the other is listed on Data checks.', 'Full month = full SALARY; 1–15 = 15 ÷ days in month; 16–end = remaining days ÷ days in month.', 'If only some days of the period are uploaded, the minimum is still for the whole period, so shortfalls look bigger until all days are in.'],
-        example: t && t.minSalary !== null && ex([['Worker', who], ['Grade', `${esc(t.gradeDesig)} ${esc(t.grade)}`], ['Monthly SALARY', money(t.minSalary / prorate)], ['Period factor', period.key === 'custom' ? `Σ days in each month ÷ days in that month = ${prorate.toFixed(3)}` : `${period.days} ÷ ${period.monthDays} = ${prorate.toFixed(3)}`]], ['Minimum salary', money(t.minSalary)]),
+        example: t && t.minSalary !== null && ex([['Worker', who], ['GRADE', esc(t.grade)], ['Monthly SALARY', money(t.minSalary / prorate)], ['Period factor', period.key === 'custom' ? `Σ days in each month ÷ days in that month = ${prorate.toFixed(3)}` : `${period.days} ÷ ${period.monthDays} = ${prorate.toFixed(3)}`]], ['Minimum salary', money(t.minSalary)]),
       },
       {
         id: 'met', title: 'Met / Shortfall',
         what: 'Whether the worker earned at least their minimum salary.',
         formula: 'Met       if Total earnings ≥ Minimum salary\nShortfall = Minimum salary − Total earnings   (when below)',
         src: ['Calculated'],
-        rules: ['Workers with no matching grade in Dim_Grade, or not in Dim_Employees, show "No grade" and are left out of Met grade %.'],
+        rules: ['Workers whose GRADE is not in Dim_Grade, or who are not in Dim_Employees, show "No grade": they have no minimum salary and no shortfall, and are left out of Met grade %.', 'A worker who earned more than the minimum has a shortfall of 0 (extra earnings never offset another worker\'s shortfall).'],
         example: t && t.minSalary !== null && ex([['Total earnings', money(t.total)], ['Minimum salary', money(t.minSalary)]], ['Result', t.met ? 'Met' : 'Shortfall ' + money(t.shortfall)]),
       },
       {
@@ -69,8 +69,16 @@ function renderCalcPage(el, ctx) {
         what: 'Share of workers with a grade who met their minimum salary.',
         formula: 'Met grade % = workers Met ÷ workers with a grade × 100',
         src: ['Calculated'],
-        rules: ['"Total shortfall" adds up the shortfall of every worker below their grade.'],
+        rules: ['Supervisor and PM Met grade % use only their own workers.'],
         example: ex([['Selection', esc(period.label)], ['Workers met', int(tot.met)], ['Workers with a grade', int(tot.graded)]], ['Met grade %', tot.graded ? pct(tot.met / tot.graded * 100) : '–']),
+      },
+      {
+        id: 'totshort', title: 'Total shortfall',
+        what: 'How much money the workers in the selection were below their minimum salary, added up.',
+        formula: 'Total shortfall = Σ (Minimum salary − Total earnings)\n                  for every worker who fell short\n\nSupervisor / PM shortfall = the same sum for their workers',
+        src: ['Calculated (see Minimum salary and Met / Shortfall)'],
+        rules: ['Only workers in the current filters count (Period or date range, Unit, PM, Supervisor, Worker type — Summary opens on Tailor).', 'Workers who met their minimum and workers with "No grade" add 0.', 'The minimum salary is for every day of the period. A worker who joined, left or was absent part of the period, or days not uploaded yet, make the shortfall look bigger.', 'Lower is better: on the tiles a fall shows green.'],
+        example: ex([['Selection', esc(period.label)], ['Workers who fell short', int(rep.emps.filter(e => e.met === false).length)]], ['Total shortfall', money(rep.emps.reduce((a, e) => a + (e.met === false ? e.shortfall : 0), 0))]),
       },
     ]],
     ...(rep.samVisible === false ? [] : [['SAM efficiency', [
@@ -105,7 +113,7 @@ function renderCalcPage(el, ctx) {
         what: "How many of the supervisor's machines were used, on average.",
         formula: 'Machine utilisation = average tailors working per day ÷ NO of Machines\n                      (capped at 100%)\n\nPoints = utilisation × ' + wp('Machine Utilisation'),
         src: ['Pcs_YYYY_MM / Direct_YYYY_MM: Emp Code, Date', 'Dim_Supervisor: NO of Machines'],
-        rules: ['A tailor "works" on a day if they have at least one entry that day.', 'Supervisors with 0 machines show "–" and this KPI is not scored for them.'],
+        rules: ['A tailor "works" on a day if they have at least one entry that day.', 'The average is over the days on which at least one of the supervisor\'s tailors worked.', 'Supervisors with 0 machines show "–" and this KPI is not scored for them.'],
         example: s && ex([['Supervisor', esc(s.supName)], ['Avg tailors per day', s.avgActive], ['Machines', s.machines]], ['Utilisation · points', k(s, 'Machine Utilisation').value === null ? '–' : `${pct(k(s, 'Machine Utilisation').value * 100)} · ${k(s, 'Machine Utilisation').points}`]),
       },
       {
@@ -179,7 +187,7 @@ function renderCalcPage(el, ctx) {
         what: 'Which unit, supervisor and PM each worker belongs to.',
         formula: 'Supervisor, Unit = Dim_Employees (Supervisor Emp ID, Unit)\nPM               = Dim_Supervisor[PM Emp ID]',
         src: ['Dim_Employees', 'Dim_Supervisor'],
-        rules: ['Workers missing from Dim_Employees show as "(no supervisor)"; the Data checks page lists them.', 'PM logins see only their own supervisors; supervisor logins only their own team. The server removes everyone else before sending the report.'],
+        rules: ['Workers missing from Dim_Employees have no supervisor or PM. They are grouped as "(no supervisor)" and "(not linked to a PM)"; the Data checks page lists them.', 'Those groups are not counted as a supervisor or PM: the Workers tile counts only supervisors in Dim_Supervisor and PMs in Dim_PM, and says how many workers are not linked.', 'PM logins see only their own supervisors; supervisor logins only their own team. The server removes everyone else before sending the report.'],
       },
       {
         id: 'wtype', title: 'Worker type',
@@ -189,11 +197,18 @@ function renderCalcPage(el, ctx) {
         rules: ['Worker Type in Dim_Employees always wins. Tailor / TAILOR / Tailors all mean Tailor; Ironer(s) means Ironer; any other value is shown as typed and becomes its own type in the filter.', 'Only "Tailor" counts in the Supervisor KPI scorecard.', 'The Designation rules are used only when Worker Type is blank or the worker is not in Dim_Employees. They are checked top to bottom; the first match wins.'],
       },
       {
-        id: 'period', title: 'Periods',
-        what: 'Half months and months in the Period filter.',
-        formula: '1–15       = first half\n16–end     = second half\nFull month = both',
-        src: ['Month tabs in the Google Sheet'],
-        rules: ['When the app opens it shows the newest month: its 1–15 half until data after the 15th is uploaded.'],
+        id: 'period', title: 'Periods and date range',
+        what: 'Which days the report covers: a half month, a full month, or any From – To dates.',
+        formula: '1–15       = first half\n16–end     = second half\nFull month = both\nFrom – To  = any dates, up to 92 days',
+        src: ['Month tabs in the Google Sheet', 'From / To boxes in the filter bar'],
+        rules: ['Picking a period fills in its From and To dates. Changing a date switches the Period to "Date range (From – To)"; press Apply dates (or Enter).', 'Earnings, grade check, KPI and SAM all use only the days inside the range. The minimum salary is scaled to the range: each day adds 1 ÷ (days in its month) of the monthly SALARY, so a range across two months is split correctly.', 'When the app opens it shows the newest month: its 1–15 half until data after the 15th is uploaded.'],
+      },
+      {
+        id: 'compare', title: 'Previous period comparison',
+        what: 'The ▲ ▼ figures on the tiles, the dotted line on Daily earnings and the markers on the charts.',
+        formula: '1–15 of a month    → compared with 16–end of the month before\n16–end of a month  → compared with 1–15 of the same month\nFull month         → compared with the full month before\nFrom – To          → the same number of days just before',
+        src: ['The same report, worked out again for the previous dates'],
+        rules: ['Money and counts show the % change; percentages (Met grade, SAM efficiency, KPI scores) show the change in points.', 'Green means better: for Total shortfall a fall is green.', 'If nothing was uploaded for the previous dates, the change shows "no earlier data" and the note above the tiles says so; if the previous value was 0 it shows "new".', 'The same filters (Unit, PM, Supervisor, Worker type) are used for both periods.'],
       },
     ]],
   ];

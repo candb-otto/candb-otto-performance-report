@@ -260,7 +260,7 @@ const Reports = (() => {
     });
 
     const byPm = new Map();
-    for (const r of list) { if (!byPm.has(r.pm)) byPm.set(r.pm, { pm: r.pm, pmName: r.pmName || '(no PM)', rows: [] }); byPm.get(r.pm).rows.push(r); }
+    for (const r of list) { if (!byPm.has(r.pm)) byPm.set(r.pm, { pm: r.pm, pmName: r.pmName || '(not linked to a PM)', rows: [] }); byPm.get(r.pm).rows.push(r); }
     const pmRows = [...byPm.values()].map(g => ({ ...g, ratio: avg(g.rows.map(ratio)) })).sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0));
     $('kpiPmCard').classList.toggle('hidden', pmRows.length < 2);
     if (pmRows.length > 1) Charts.heat($('kpiPmHeat'), {
@@ -348,6 +348,15 @@ const Reports = (() => {
   function drillPm(r) { if (r.pm) setFilter({ fPm: r.pm, fSup: '' }); }
   function drillSup(r) { if (r.sup) { go('workers'); setFilter({ fSup: r.sup }); } }
 
+  // Real supervisors and PMs only: the "(no PM)" / "(no supervisor)" groups hold workers who cannot be linked
+  // (not in Dim_Employees, or their supervisor is not in Dim_Supervisor) and are not counted as a PM or supervisor.
+  const linkedPm = p => p.pm && !/^\(/.test(p.pmName || '');
+  const linkedSup = s => s.sup && !/^\(/.test(s.supName || '');
+  function workersNote(all) {
+    const loose = all.filter(t => !t.pm || !t.pmName).length;
+    return `${rep.sups.filter(linkedSup).length} supervisors · ${rep.pms.filter(linkedPm).length} PMs` + (loose ? ` · ${int(loose)} not linked to a PM (see Data checks)` : '');
+  }
+
   function drawSummary() {
     const f = filters(), all = rep.emps;
     const tot = totals(all), pt = hasPrev() ? totals(prev.emps) : null;
@@ -355,7 +364,7 @@ const Reports = (() => {
     compareNote($('cmpNote'));
     $('tiles').innerHTML = [
       tile('Total earnings', money(tot.total), delta(tot.total, P(t => t.total)), `Production ${money(tot.prod)} · Staff work ${money(tot.staff)}`, '--s1'),
-      tile('Workers', int(all.length), delta(all.length, P(t => t.workers)), `${rep.sups.length} supervisors · ${rep.pms.length} PMs`, '--s3'),
+      tile('Workers', int(all.length), delta(all.length, P(t => t.workers)), workersNote(all), '--s3'),
       tile('Earnings per worker', money(all.length ? tot.total / all.length : null), delta(all.length ? tot.total / all.length : null, P(t => t.workers ? t.total / t.workers : null)), 'Average for the period', '--s5'),
       tile('Met grade', pct(metPct(tot)), delta(metPct(tot), P(metPct), 'pp'), `${int(tot.met)} of ${int(tot.graded)} with a grade`, '--s2'),
       tile('Total shortfall', money(tot.short), delta(tot.short, P(t => t.short), 'rel', false), 'Below minimum salary for the period', '--st-crit'),
