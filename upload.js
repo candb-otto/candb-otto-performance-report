@@ -72,7 +72,15 @@ const Upload = (() => {
         if (h.includes('Employee Code') && h.includes('Item Code') && h.includes('Total Pieces')) return readPcs(aoa, i, res, err, warn, info);
         if (h.includes('LOT_NUMBER') && h.includes('ENTRY_DATE')) return readLots(aoa, i, res, err, warn, info);
       }
-      err('This file was not recognised. Expected the ERP piece-rate report (Item Code, Total Pieces), the direct amount report (Direct Amount), a lot details file (LOT_NUMBER, ENTRY_DATE) or Master Data Sheet.xlsx.');
+      // Not an ERP file: a master list is recognised by its column headings in row 1, whatever the file or sheet is called.
+      const found = mastersByColumns(wb, file.name);
+      if (found.map.length) {
+        const wb2 = { SheetNames: found.map.map(x => x.tab), Sheets: Object.fromEntries(found.map.map(x => [x.tab, wb.Sheets[x.sheet]])) };
+        found.map.forEach(x => warn(`Recognised by its columns: sheet "${x.sheet}" is read as ${x.tab} and will replace the stored ${x.tab}. Check this is right before uploading.`));
+        return readMaster(wb2, wb2.SheetNames, res, err, warn, info);
+      }
+      if (found.near) { err(found.near); return res; }
+      err('This file was not recognised. Expected the ERP piece-rate report (Item Code, Total Pieces), the direct amount report (Direct Amount), a lot details file (LOT_NUMBER, ENTRY_DATE) or a master list whose row 1 has the master column headings (e.g. an employee list with EMP CODE, EMP NAME, GRADE, Supervisor Emp ID, Unit, Grade Designation, Status).');
     } catch (e) { err('Could not read the file: ' + e.message); }
     return res;
   }
@@ -221,16 +229,14 @@ const Upload = (() => {
     'Dim_Employees': ['EMP CODE', 'EMP NAME', 'GRADE', 'Supervisor Emp ID', 'Unit', 'Grade Designation', 'Status'],
     'Dim_Supervisor': ['Emp Code', 'Emp Name', 'Unit', 'PM Emp ID', 'NO of Machines'],
     'Dim_PM': ['Emp ID', 'Name', 'Unit'],
-    'Dim_Grade': ['Designation', 'Grade', 'SALARY'],
+    'Dim_Grade': ['Grade', 'SALARY'],
     'Dim_KPI Mark': ['KPI', 'Mark - Supervisor'],
     'Fact_Left': ['EMP CODE', 'EMP NAME', 'DOL'],
     'Dim_Part Code': ['ITEM CODE', 'SAM'],
   };
-  // Same rules as the report engine (report-engine.js gradeDesigOf / salaryOf).
-  const GRADE_DESIG_MAP = { 'Sew Ironers': 'Ironers' };
+  // Same rule as the report engine: the salary is found by GRADE alone (Dim_Grade Grade).
   const squash = v => s(v).replace(/\s+/g, ' ');
-  const gradeDesigOf = d => { const t = squash(d); return GRADE_DESIG_MAP[t] || (/IRON/i.test(t) ? 'Ironers' : /TAILOR/i.test(t) ? 'Tailors' : t); };
-  const gradeKey = (d, g) => `${squash(d).toUpperCase()}|${squash(g).toUpperCase()}`;
+  const gradeKey = g => squash(g).toUpperCase();
 
   // Warn (before anything is sent) when the new sheets differ from the stored ones in ways that change the reports.
   async function compareStored(res, warn) {
@@ -249,20 +255,48 @@ const Upload = (() => {
     const g = byName('Dim_Grade') || (await fetchTab('Dim_Grade')) && { header: stored['Dim_Grade'].header, data: stored['Dim_Grade'].rows.map(r => r.values) };
     if (!g || !g.header) return;
     const gi = k => g.header.indexOf(k), ei = k => emp.header.indexOf(k);
-    if (gi('Designation') < 0 || gi('Grade') < 0 || ei('Grade Designation') < 0 || ei('GRADE') < 0) return;
-    const keys = new Set(g.data.map(r => gradeKey(r[gi('Designation')], r[gi('Grade')])));
-    const desigs = [...new Set(g.data.map(r => s(r[gi('Designation')])))];
+    if (gi('Grade') < 0 || ei('GRADE') < 0) return;
+    const keys = new Set(g.data.map(r => gradeKey(r[gi('Grade')])));
+    const grades = [...new Set(g.data.map(r => s(r[gi('Grade')])))];
     const miss = {};
     let n = 0;
     for (const r of emp.data) {
       if (ei('Status') >= 0 && /left/i.test(s(r[ei('Status')]))) continue;
-      const d = gradeDesigOf(r[ei('Grade Designation')]), gr = squash(r[ei('GRADE')]).toUpperCase();
-      if (!keys.has(gradeKey(d, gr))) { n++; const k = `${d} ${gr}`; miss[k] = (miss[k] || 0) + 1; }
+      const gr = squash(r[ei('GRADE')]);
+      if (!keys.has(gradeKey(gr))) { n++; const k = gr || '(blank)'; miss[k] = (miss[k] || 0) + 1; }
     }
     if (n) {
       const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, c]) => `"${d}" ${c}`).join(', ');
-      warn(`${n} active employees have no salary row in Dim_Grade for their designation and grade, so they get no minimum salary (no met grade, no shortfall). Dim_Grade designations: ${desigs.join(', ')}. Not matched: ${top}. Add the missing rows on the Masters page if they should have one.`);
+      warn(`${n} active employees have a GRADE with no salary in Dim_Grade, so they get no minimum salary (no met grade, no shortfall). Dim_Grade grades: ${grades.join(', ')}. Not found: ${top}. Add the missing grades on the Masters page if they should have one.`);
     }
+  }
+
+  // Which master list each sheet is, from the headings in row 1 (exact names, as the reports read them by name).
+  // The list whose required columns are all present wins; with a tie the one with more required columns wins
+  // (an employee list also has DOL, but it matches Dim_Employees' 7 columns, not only Fact_Left's 3).
+  // near: a message when a sheet has the right headings except for spelling or capitals.
+  function mastersByColumns(wb, fileName) {
+    const map = [], used = new Set();
+    let near = '';
+    for (const sheet of wb.SheetNames) {
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheet], { header: 1, defval: '', raw: true, range: 0 });
+      const head = (aoa[0] || []).map(s).filter(Boolean);
+      if (!head.length) continue;
+      const up = new Set(head.map(h => squash(h).toUpperCase()));
+      let best = null;
+      for (const [tab, needs] of Object.entries(MASTER_NEEDS)) {
+        if (needs.every(c => head.includes(c))) {
+          const leftHint = tab === 'Fact_Left' && /left/i.test(sheet + ' ' + fileName);
+          const score = needs.length + (leftHint ? 100 : 0);
+          if (!best || score > best.score) best = { tab, score };
+        } else if (!near && needs.length >= 3 && needs.every(c => up.has(c.toUpperCase()))) {
+          const wrong = needs.filter(c => !head.includes(c));
+          near = `Sheet "${sheet}" looks like ${tab}, but ${wrong.length > 1 ? 'these headings are' : 'this heading is'} spelt differently: ${wrong.map(c => `"${c}"`).join(', ')}. The reports read the columns by name, so use exactly these headings.`;
+        }
+      }
+      if (best && !used.has(best.tab)) { used.add(best.tab); map.push({ sheet, tab: best.tab }); }
+    }
+    return { map, near };
   }
 
   // A master file may hold all the master sheets or only some; only the sheets in the file are replaced.

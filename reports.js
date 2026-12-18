@@ -101,12 +101,13 @@ const Reports = (() => {
   function fillFilters(f) {
     const m = rep.meta;
     $('fPeriod').innerHTML = rep.periods.map(p => `<option value="${p.key}">${esc(p.label)}</option>`).join('') +
-      (rep.periods.length ? '<option value="custom">Custom date range…</option>' : '<option value="">No data yet</option>');
+      (rep.periods.length ? '<option value="custom">Date range (From – To)</option>' : '<option value="">No data yet</option>');
     if (rep.period) {
       $('fPeriod').value = rep.period.key;
-      if (rep.period.key === 'custom') { $('fFrom').value = rep.period.from; $('fTo').value = rep.period.to; }
+      // the date boxes always show the dates of the period on screen
+      $('fFrom').value = rep.period.from; $('fTo').value = rep.period.to;
+      $('fApply').disabled = true;
     }
-    $('fRangeWrap').classList.toggle('hidden', $('fPeriod').value !== 'custom');
     $('fUnit').innerHTML = opts(m.units.map(u => [u, u]));
     $('fUnit').value = m.units.includes(f.unit) ? f.unit : '';
     $('fPm').innerHTML = opts(m.pms.map(p => [p.code, `${p.name}${p.unit ? ' (' + p.unit + ')' : ''}`]));
@@ -124,14 +125,13 @@ const Reports = (() => {
   }
 
   $('fPeriod').addEventListener('change', () => {
-    const custom = $('fPeriod').value === 'custom';
-    $('fRangeWrap').classList.toggle('hidden', !custom);
-    if (custom) {
-      if (rep && rep.period && !$('fFrom').value) { $('fFrom').value = rep.period.from; $('fTo').value = rep.period.to; }
-      $('fFrom').focus();
-      return;   // wait for Apply
-    }
+    if ($('fPeriod').value === 'custom') { $('fFrom').focus(); $('fApply').disabled = false; return; }   // wait for Apply dates
     load();
+  });
+  // Changing a date turns the period into that exact range; the report reloads on Apply dates (or Enter).
+  ['fFrom', 'fTo'].forEach(id => {
+    $(id).addEventListener('input', () => { if ($('fPeriod').querySelector('option[value=custom]')) $('fPeriod').value = 'custom'; $('fApply').disabled = false; });
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('fApply').click(); });
   });
   $('fApply').addEventListener('click', () => {
     const a = $('fFrom').value, b = $('fTo').value;
@@ -309,8 +309,8 @@ const Reports = (() => {
     $('checksBody').innerHTML =
       sec('emps', 'Workers not in Dim_Employees', `Paid in ${esc(c.period ? c.period.label : 'this period')} but missing from Dim_Employees, so they have no unit, supervisor, PM or grade. Add them on the Masters page (Dim_Employees).`, c.notInMaster.length) +
       sec('sup', 'Supervisor code missing', 'Employees in Dim_Employees whose Supervisor Emp ID is not in Dim_Supervisor. Their earnings have no PM.', c.missingSup.length) +
-      sec('grade', 'Grade not found', 'Employees whose Grade Designation + GRADE has no SALARY in Dim_Grade. They show "No grade" in the grade check. Long HR names count by their wording: TAILOR = Tailors, IRON = Ironers. GRADE must match the Dim_Grade Grade exactly.', c.noGrade.length) +
-      sec('gradeRows', 'Dim_Grade rows not used', 'Salary rows with no SALARY, or an Effective From that is not a date (use dd/mm/yyyy). Fix them on the Masters page (Dim_Grade).', (c.badGrades || []).length) +
+      sec('grade', 'Grade not found', 'Employees whose GRADE has no SALARY in Dim_Grade (the salary follows the Grade only). They show "No grade" in the grade check. Add the grade on the Masters page (Dim_Grade).', c.noGrade.length) +
+      sec('gradeRows', 'Dim_Grade rows not used', 'Salary rows with no SALARY, an Effective From that is not a date (use dd/mm/yyyy), or a second salary for the same Grade and date. Fix them on the Masters page (Dim_Grade).', (c.badGrades || []).length) +
       sec('items', 'Item codes with no SAM', `Item codes used in the ${esc(month)} piece-rate data that are missing from Dim_Part Code or have a blank SAM there. Their earnings still count, but their pieces are left out of SAM efficiency (and WIP cannot place a missing code in a process stage). Fill in the SAM on the Masters page (Dim_Part Code).`, c.items.length) +
       '<p class="note small">Lots in the piece-rate data that are missing from the lot details are listed on the WIP page.</p>';
     const t = (id, cols, rows, name) => table($('ck-' + id), cols, rows, { reset: true, exportName: name, search: rows.length > 10 ? 'Search' : '', empty: 'Nothing to fix' });

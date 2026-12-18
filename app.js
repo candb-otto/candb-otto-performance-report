@@ -359,4 +359,43 @@ $('editForm').addEventListener('submit', async e => {
   } catch (err) { alert(err.message); }
 });
 
+// ---------- quick access: one button per section of the open page ----------
+// Built from the section headings on screen (card titles, fold-out tables), so new sections get a button by themselves.
+const JumpBar = (() => {
+  const bar = $('jumpBar');
+  let timer = null, n = 0;
+  const label = el => (el.querySelector(':scope > .card-head h2, :scope > h2, :scope > summary b, :scope > .check-head b') || el).textContent.replace(/\s+\d[\d,]*\s*$/, '').trim();
+  function build() {
+    const view = document.querySelector('.view:not(.hidden)');
+    if (!view) { bar.classList.add('hidden'); return; }
+    // How it's calculated: its group headings (Earnings, Grade check, …); other pages: each top-level card with a title.
+    const groups = [...view.querySelectorAll('.calc-group')];
+    const secs = (groups.length ? groups : [...view.querySelectorAll('.card, .sec-title')].filter(el => !el.parentElement.closest('.card')))
+      .filter(el => el.offsetParent !== null && label(el) && (groups.length || el.matches('.sec-title') || el.querySelector(':scope > .card-head h2, :scope > h2, :scope > summary b, :scope > .check-head b')));
+    if (secs.length < 2) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+    const items = secs.map(el => { if (!el.id) el.id = 'sec-' + (++n); return { id: el.id, text: label(el).slice(0, 40) }; });
+    const html = '<button type="button" class="jump top" data-top="1" title="Back to the top">▲ Top</button>' +
+      items.map(s => `<button type="button" class="jump" data-id="${s.id}">${esc(s.text)}</button>`).join('');
+    if (bar.innerHTML !== html) bar.innerHTML = html;
+    bar.classList.remove('hidden');
+  }
+  const later = () => { clearTimeout(timer); timer = setTimeout(build, 200); };
+  new MutationObserver(ms => { if (ms.some(m => !bar.contains(m.target))) later(); })
+    .observe(document.querySelector('main'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('.jump');
+    if (!b) return;
+    if (b.dataset.top) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    const el = document.getElementById(b.dataset.id);
+    if (!el) return;
+    if (el.tagName === 'DETAILS') el.open = true;
+    // land just below the app bar and this bar (it may wrap to two lines)
+    setTimeout(() => {
+      const top = el.getBoundingClientRect().top + window.scrollY - (bar.getBoundingClientRect().bottom + 8);
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }, 0);
+  });
+  return { build };
+})();
+
 boot();

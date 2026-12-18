@@ -98,3 +98,11 @@ details.detail-block > div { padding: 0 16px 14px; }
 .switch input:checked + .slider { background: var(--good); }
 .switch input:checked + .slider::after { transform: translateX(20px); }
 .switch input:focus-visible + .slider { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Quick access: one button per section of the open page; stays under the app bar while scrolling */
+.jumpbar { position: sticky; top: 56px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; margin: -4px 0 10px; background: var(--bg, #f7f7f5); border-bottom: 1px solid var(--line); }
+.jumpbar .jump { border: 1px solid var(--line); background: #fff; color: var(--ink, #1d2a22); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.jumpbar .jump:hover, .jumpbar .jump:focus-visible { border-color: var(--brand); color: var(--brand-dark, #9a5b00); outline: none; }
+.jumpbar .jump.top { font-weight: 600; }
+main .card, main details.card, main .sec-title { scroll-margin-top: 112px; }
+@media print { .jumpbar { display: none; } }
