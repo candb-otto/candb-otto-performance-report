@@ -13,7 +13,7 @@ function renderCalcPage(el, ctx) {
   const s = (rep.kpi || []).find(x => x.machines > 0) || (rep.kpi || [])[0];
   const k = (row, name) => row.kpis.find(x => x.kpi === name) || { value: null, points: null };   // a KPI missing from the data shows –
   const shift = rep.shiftMinutes || 480;
-  const te = rep.emps.find(e => e.wtype === 'Tailor' && e.eff !== null && !e.samMissingPcs && e.earnedMin > 0) || rep.emps.find(e => e.eff !== null);
+  const te = rep.emps.find(e => e.wtype === 'Tailors' && e.eff !== null && !e.samMissingPcs && e.earnedMin > 0) || rep.emps.find(e => e.eff !== null);
   const lot = wip && wip.lot, op = wip && wip.op;
   const tot = rep.emps.reduce((a, e) => ({ graded: a.graded + (e.met !== null), met: a.met + (e.met === true) }), { graded: 0, met: 0 });
 
@@ -191,10 +191,10 @@ function renderCalcPage(el, ctx) {
       },
       {
         id: 'wtype', title: 'Worker type',
-        what: 'Tailor, Ironer, Button Marking or Other, used by the Worker type filter and the KPI scorecard.',
-        formula: '1. Dim_Employees "Worker Type", when it is filled in\n\n2. Otherwise, from the ERP Designation:\nDesignation contains "BUTTON MARKING" → Button Marking\n                    "IRON"           → Ironer\n                    "TAILOR"         → Tailor\n                    "KAJA OPERATOR"  → Tailor\n                    "BUTTON OPERATOR"→ Tailor\notherwise → Other',
-        src: ['Dim_Employees: Worker Type', 'Employees tab: Designation (from the piece-rate and direct files)'],
-        rules: ['Worker Type in Dim_Employees always wins. Tailor / TAILOR / Tailors all mean Tailor; Ironer(s) means Ironer; any other value is shown as typed and becomes its own type in the filter.', 'Only "Tailor" counts in the Supervisor KPI scorecard.', 'The Designation rules are used only when Worker Type is blank or the worker is not in Dim_Employees. They are checked top to bottom; the first match wins.'],
+        what: 'Tailors, Sew Ironers or Ironers, used by the Worker type filter and the KPI scorecard.',
+        formula: 'Worker type = Dim_Employees "Worker Type"\n              (Tailors · Sew Ironers · Ironers only)',
+        src: ['Dim_Employees: Worker Type'],
+        rules: ['Only these three types exist; nothing is worked out from the ERP Designation.', 'Capitals, extra spaces and a missing "s" do not matter (TAILOR = Tailors, Sew Ironer = Sew Ironers).', 'A blank or any other value, or a worker not in Dim_Employees, has no type: they appear only under "All types". Data checks lists them (Worker Type missing, Workers not in Dim_Employees).', 'Only Tailors count in the Supervisor KPI scorecard. Summary opens on Tailors.'],
       },
       {
         id: 'period', title: 'Periods and date range',

@@ -326,14 +326,16 @@ const Upload = (() => {
     const emp = res.sheets.find(x => x.name === 'Dim_Employees');
     if (emp) {
       const wi = emp.header.findIndex(h => squash(h).toUpperCase() === 'WORKER TYPE');
-      if (wi < 0) info('Dim_Employees has no "Worker Type" column, so every worker type comes from the ERP Designation rules.');
+      if (wi < 0) warn('Dim_Employees has no "Worker Type" column. Worker types come only from this column (Tailors, Sew Ironers, Ironers), so every worker would have no type and the Supervisor KPI would be empty.');
       else {
-        // Same tidying as the report engine: TAILOR / Tailors -> Tailor, IRONERS -> Ironer, others as typed.
-        const names = { TAILOR: 'Tailor', TAILORS: 'Tailor', IRONER: 'Ironer', IRONERS: 'Ironer', 'BUTTON MARKING': 'Button Marking', OTHER: 'Other', OTHERS: 'Other' };
-        const cnt = {};
+        // Same rule as the report engine: only Tailors, Sew Ironers and Ironers (case, spaces and a missing "s" forgiven).
+        const names = { TAILOR: 'Tailors', TAILORS: 'Tailors', IRONER: 'Ironers', IRONERS: 'Ironers', 'SEW IRONER': 'Sew Ironers', 'SEW IRONERS': 'Sew Ironers', 'SEW OTHER': 'Sew Ironers', 'SEW OTHERS': 'Sew Ironers' };
+        const cnt = {}, other = {};
         let blank = 0;
-        for (const r of emp.data) { const t = squash(r[wi]); if (!t) { blank++; continue; } const k = names[t.toUpperCase()] || t; cnt[k] = (cnt[k] || 0) + 1; }
-        info(`Worker Type: ${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(' · ') || 'none filled'}${blank ? ` · blank ${blank} (these use the ERP Designation rules)` : ''}. Only "Tailor" counts in the Supervisor KPI.`);
+        for (const r of emp.data) { const t = squash(r[wi]); if (!t) { blank++; continue; } const k = names[t.toUpperCase()]; if (k) cnt[k] = (cnt[k] || 0) + 1; else other[t] = (other[t] || 0) + 1; }
+        info(`Worker Type: ${['Tailors', 'Sew Ironers', 'Ironers'].map(k => `${k} ${cnt[k] || 0}`).join(' · ')}. Only Tailors count in the Supervisor KPI.`);
+        const bad = Object.entries(other);
+        if (blank || bad.length) warn(`${blank ? `${blank} blank` : ''}${blank && bad.length ? ' and ' : ''}${bad.length ? bad.map(([t, n]) => `"${t}" ${n}`).join(', ') : ''} in Worker Type: these workers get no type (only Tailors, Sew Ironers or Ironers are used).`);
       }
     }
     await compareStored(res, warn);

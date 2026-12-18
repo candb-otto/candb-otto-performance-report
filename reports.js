@@ -48,7 +48,7 @@ const Reports = (() => {
 
   async function load() {
     const f = filters();
-    if (firstLoad) f.wtype = 'Tailor';
+    if (firstLoad) f.wtype = 'Tailors';
     const qs = query(f);
     const my = loading = qs;
     if (!cache.has(qs)) {
@@ -220,7 +220,7 @@ const Reports = (() => {
       tile('Tailors met grade', pct(avgOf(list, 'Tailors Met Grade')), delta(avgOf(list, 'Tailors Met Grade'), prevList.length ? avgOf(prevList, 'Tailors Met Grade') : null, 'pp'), 'average across supervisors', '--s5'),
     ].join('');
 
-    const toTailors = r => { go('workers'); setFilter({ fSup: r.sup, fWtype: 'Tailor' }); };
+    const toTailors = r => { go('workers'); setFilter({ fSup: r.sup, fWtype: 'Tailors' }); };
     const cellText = (r, n) => {
       const x = kpiOf(r, n);
       if (n === 'Attrition Rate') return `${pct((1 - x.value) * 100)}<small>${r.left} left</small>`;
@@ -310,6 +310,7 @@ const Reports = (() => {
       sec('emps', 'Workers not in Dim_Employees', `Paid in ${esc(c.period ? c.period.label : 'this period')} but missing from Dim_Employees, so they have no unit, supervisor, PM or grade. Add them on the Masters page (Dim_Employees).`, c.notInMaster.length) +
       sec('sup', 'Supervisor code missing', 'Employees in Dim_Employees whose Supervisor Emp ID is not in Dim_Supervisor. Their earnings have no PM.', c.missingSup.length) +
       sec('grade', 'Grade not found', 'Employees whose GRADE has no SALARY in Dim_Grade (the salary follows the Grade only). They show "No grade" in the grade check. Add the grade on the Masters page (Dim_Grade).', c.noGrade.length) +
+      sec('wtype', 'Worker Type missing', 'Active employees in Dim_Employees whose Worker Type is blank or not Tailors, Sew Ironers or Ironers. They have no worker type, so they appear only under "All types" and are not in the Supervisor KPI. Fix them on the Masters page (Dim_Employees) or in the next upload.', (c.noType || []).length) +
       sec('gradeRows', 'Dim_Grade rows not used', 'Salary rows with no SALARY, an Effective From that is not a date (use dd/mm/yyyy), or a second salary for the same Grade and date. Fix them on the Masters page (Dim_Grade).', (c.badGrades || []).length) +
       sec('items', 'Item codes with no SAM', `Item codes used in the ${esc(month)} piece-rate data that are missing from Dim_Part Code or have a blank SAM there. Their earnings still count, but their pieces are left out of SAM efficiency (and WIP cannot place a missing code in a process stage). Fill in the SAM on the Masters page (Dim_Part Code).`, c.items.length) +
       '<p class="note small">Lots in the piece-rate data that are missing from the lot details are listed on the WIP page.</p>';
@@ -318,6 +319,7 @@ const Reports = (() => {
       { label: 'Earnings', key: 'earnings', num: true, text: r => money(r.earnings), csv: r => r.earnings }, { label: 'First entry', key: 'from' }, { label: 'Last entry', key: 'to' }], c.notInMaster, 'Workers not in Dim_Employees');
     t('sup', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Unit', key: 'unit' }, { label: 'Supervisor Emp ID', key: 'sup' }, { label: 'Status', key: 'status' }], c.missingSup, 'Supervisor code missing');
     t('grade', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Grade Designation', key: 'gradeDesig' }, { label: 'Grade', key: 'grade' }, { label: 'Unit', key: 'unit' }, { label: 'Status', key: 'status' }], c.noGrade, 'Grade not found');
+    t('wtype', [{ label: 'Emp code', key: 'emp' }, { label: 'Name', key: 'name' }, { label: 'Worker Type now', key: 'wtypeRaw' }, { label: 'Unit', key: 'unit' }, { label: 'Status', key: 'status' }], c.noType || [], 'Worker Type missing');
     t('gradeRows', [{ label: 'Designation', key: 'designation' }, { label: 'Grade', key: 'grade' }, { label: 'SALARY', key: 'salary' }, { label: 'Effective From', key: 'from' }, { label: 'Problem', key: 'why' }], c.badGrades || [], 'Dim_Grade rows not used');
     t('items', [{ label: 'Item code', key: 'item' }, { label: 'Problem', key: 'issue' }, { label: 'Rows', key: 'rows', num: true }, { label: 'Pieces', key: 'pieces', num: true, text: r => int(r.pieces), csv: r => r.pieces },
       { label: 'Amount', key: 'amount', num: true, text: r => money(r.amount), csv: r => r.amount }], c.items, 'Item codes with no SAM');
